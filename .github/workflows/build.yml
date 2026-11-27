@@ -53,8 +53,8 @@ jobs:
           fi
           echo "Proyecto en: $pj"; echo "PROJ=$pj" >> "$GITHUB_ENV"; cd "$pj"
           missing=0
-          for f in main.js preload.js package.json assets/config.json assets/modules.json build/icon.ico build/icon.png build/license.txt build/installerSidebar.bmp build/uninstallerIcon.ico \
-            src/main/app.js src/main/auth.js src/main/game.js src/main/java.js src/main/log.js src/main/modrinth.js src/main/net.js src/main/paths.js src/main/profiles.js src/main/settings.js src/main/versions.js src/main/zip.js \
+          for f in main.js preload.js package.json assets/modules.json build/icon.ico build/icon.png build/license.txt build/installerSidebar.bmp build/uninstallerIcon.ico \
+            src/main/app.js src/main/accounts.js src/main/minecraft-oauth.js src/main/game.js src/main/java.js src/main/log.js src/main/modrinth.js src/main/net.js src/main/paths.js src/main/profiles.js src/main/settings.js src/main/versions.js src/main/zip.js \
             src/renderer/index.html src/renderer/styles.css src/renderer/util.js src/renderer/skin3d.js src/renderer/app.js src/renderer/app2.js src/renderer/ui.js; do
             [ -f "$f" ] || { echo "::error::Falta el archivo $f dentro de $pj"; missing=1; }
           done
@@ -79,7 +79,7 @@ jobs:
           [ -n "$asar" ] || { echo "::error::No se generó app.asar"; exit 1; }
           npx --yes @electron/asar list "$asar" | tr '\\' '/' > asar.txt
           bad=0
-          for f in main.js preload.js package.json src/main/app.js src/main/game.js src/renderer/index.html assets/config.json assets/modules.json; do
+          for f in main.js preload.js package.json src/main/app.js src/main/accounts.js src/main/minecraft-oauth.js src/main/game.js src/renderer/index.html assets/modules.json; do
             grep -qF "/$f" asar.txt || { echo "::error::app.asar NO contiene $f"; bad=1; }
           done
           [ "$bad" = 0 ] || exit 1
