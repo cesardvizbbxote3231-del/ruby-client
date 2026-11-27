@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="es" data-motion="on">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Ruby Client · Registros de Minecraft</title>
+  <link rel="stylesheet" href="styles.css">
+  <style>
+    body.logs-window{display:block;min-width:0;overflow:hidden;background:radial-gradient(ellipse at 80% 0,#15345b55,transparent 42%),#090d14;color:#e6edf8}
+    main.logs-shell{display:flex;flex-direction:column;width:100%;max-width:none;min-width:0;height:100vh;margin:0;padding:22px;gap:14px}
+    .logs-head{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px}.logs-title{display:grid;gap:4px;min-width:0}.logs-title h1{margin:0;font-size:1.35rem}.logs-title p{margin:0;color:#91a0b5;font-size:.76rem}
+    .logs-status{display:inline-flex;align-items:center;gap:7px;padding:7px 10px;border:1px solid #28415d;border-radius:99px;background:#112035;color:#a8cfff;font-size:.69rem}.logs-status i{width:7px;height:7px;border-radius:50%;background:#61d7a5;box-shadow:0 0 12px #61d7a5}.logs-status.error{border-color:#69404b;background:#29151d;color:#ff9aa6}.logs-status.error i{background:#ff687b;box-shadow:0 0 12px #ff687b}
+    .logs-toolbar{grid-column:1/-1;display:flex;gap:8px;min-width:0}.logs-source{display:flex;gap:4px;padding:3px;border:1px solid #25344a;border-radius:10px;background:#0e1520}.logs-source button{padding:6px 10px;border:0;border-radius:7px;background:transparent;color:#9aa8bc;font-size:.72rem;cursor:pointer}.logs-source button.on{background:#1e3552;color:#d8ebff}.logs-file{overflow:hidden;padding:10px 12px;border:1px solid #233146;border-radius:10px;background:#0e1520;color:#95a4b8;font:11px ui-monospace,Consolas,monospace;text-overflow:ellipsis;white-space:nowrap}
+    .logs-toolbar input{flex:1;width:auto;min-width:120px;padding:8px 10px;border:1px solid #26364c;border-radius:9px;background:#101722;color:#dbe8f8;outline:none}.logs-toolbar input:focus{border-color:#6eacff;box-shadow:0 0 0 3px #6eacff22}
+    main>section.logs-content{flex:1;min-width:0;min-height:0;overflow:auto;padding:12px;border:1px solid #25344a;border-radius:13px;background:#080c12;box-shadow:inset 0 0 40px #0005;font:12px/1.55 ui-monospace,Consolas,monospace}
+    .log-line{padding:1px 6px;border-radius:4px;white-space:pre-wrap;overflow-wrap:anywhere;color:#bcc8d9}.log-line.warn{color:#f4c879}.log-line.error{color:#ff8793;background:#38182155}.log-line.meta{color:#80b5ff}.logs-empty{display:grid;place-content:center;height:100%;color:#74859c;text-align:center}
+    .logs-foot{display:flex;justify-content:space-between;gap:10px;color:#75869d;font-size:.68rem}.logs-controls{display:flex;align-items:center;gap:7px}.logs-controls label{display:flex;align-items:center;gap:6px}.logs-controls input{accent-color:#78b4ff}
+    @media(max-width:760px){main.logs-shell{padding:13px}.logs-head{grid-template-columns:minmax(0,1fr) auto}.logs-toolbar{flex-wrap:wrap}.logs-toolbar input{flex:1 1 100%}.logs-file{white-space:normal;overflow-wrap:anywhere}}
+  </style>
+</head>
+<body class="logs-window">
+  <main class="logs-shell">
+    <header class="logs-head"><div class="logs-title"><span class="eyebrow">Ruby CLIENT / DIAGNÓSTICO</span><h1>Registros de sesión</h1><p id="logs-subtitle">Preparando el archivo de sesión…</p></div><span class="logs-status" id="logs-status"><i></i> Iniciando</span><div class="logs-toolbar"><div class="logs-source"><button class="on" data-source="game">Minecraft</button><button data-source="launcher">Launcher</button></div><input id="logs-search" type="search" placeholder="Filtrar registros…" aria-label="Filtrar registros"><button class="btn g s" id="logs-copy">Copiar</button><button class="btn g s" id="logs-folder">Carpeta de registros</button><button class="btn g s" id="logs-refresh">Actualizar</button></div></header>
+    <div class="logs-file" id="logs-file">Esperando la ruta del registro</div>
+    <section class="logs-content" id="logs-content" aria-live="polite"><div class="logs-empty">Los mensajes de inicio y de Minecraft aparecerán aquí.</div></section>
+    <footer class="logs-foot"><span id="logs-count">0 líneas</span><div class="logs-controls"><label><input id="logs-follow" type="checkbox" checked> Seguir actividad</label><span>Actualización en vivo</span></div></footer>
+  </main>
+  <script src="game-logs.js"></script>
+</body>
+</html>

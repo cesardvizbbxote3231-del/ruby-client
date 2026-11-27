@@ -1,0 +1,138 @@
+name: Crear instaladores y publicar actualizaciones de Ruby Client
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - name: Localizar el proyecto
+        shell: bash
+        run: |
+          pj=$(find . -maxdepth 4 -name package.json -not -path '*/node_modules/*' | while read -r p; do d=$(dirname "$p"); [ -f "$d/main.js" ] && { echo "$d"; break; }; done)
+          [ -n "$pj" ] || { echo "::error::No se encontró package.json junto a main.js"; exit 1; }
+          echo "PROJ=$pj" >> "$GITHUB_ENV"
+      - name: Instalar dependencias
+        working-directory: ${{ env.PROJ }}
+        run: npm ci --no-audit --no-fund
+      - name: Ejecutar pruebas del backend
+        working-directory: ${{ env.PROJ }}
+        run: npm test
+
+  build:
+    if: github.ref_type == 'branch'
+    needs: tests
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Localizar el proyecto y comprobar que está completo
+        shell: bash
+        run: |
+          pj=$(find . -maxdepth 4 -name package.json -not -path '*/node_modules/*' | while read -r p; do d=$(dirname "$p"); [ -f "$d/main.js" ] && { echo "$d"; break; }; done)
+          if [ -z "$pj" ]; then
+            echo "::error::No se encontró package.json junto a main.js"; ls -la; exit 1
+          fi
+          echo "Proyecto en: $pj"; echo "PROJ=$pj" >> "$GITHUB_ENV"; cd "$pj"
+          missing=0
+          for f in main.js preload.js package.json assets/config.json assets/modules.json build/icon.ico build/icon.png build/license.txt build/installerSidebar.bmp build/uninstallerIcon.ico \
+            src/main/app.js src/main/auth.js src/main/game.js src/main/java.js src/main/log.js src/main/modrinth.js src/main/net.js src/main/paths.js src/main/profiles.js src/main/settings.js src/main/versions.js src/main/zip.js \
+            src/renderer/index.html src/renderer/styles.css src/renderer/util.js src/renderer/skin3d.js src/renderer/app.js src/renderer/app2.js src/renderer/ui.js; do
+            [ -f "$f" ] || { echo "::error::Falta el archivo $f dentro de $pj"; missing=1; }
+          done
+          [ "$missing" = 0 ] || exit 1
+      - name: Instalar dependencias
+        working-directory: ${{ env.PROJ }}
+        run: npm ci --no-audit --no-fund
+      - name: Comprobar módulos del proceso principal
+        working-directory: ${{ env.PROJ }}
+        run: node -e "require('./src/main/app'); console.log('módulos del proceso principal OK')"
+      - name: Crear instalador de comprobación
+        working-directory: ${{ env.PROJ }}
+        run: npx electron-builder --publish never
+        env:
+          CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+      - name: Verificar que app.asar contiene el código
+        working-directory: ${{ env.PROJ }}
+        shell: bash
+        run: |
+          asar=$(find dist -name app.asar | head -n 1)
+          [ -n "$asar" ] || { echo "::error::No se generó app.asar"; exit 1; }
+          npx --yes @electron/asar list "$asar" | tr '\\' '/' > asar.txt
+          bad=0
+          for f in main.js preload.js package.json src/main/app.js src/main/game.js src/renderer/index.html assets/config.json assets/modules.json; do
+            grep -qF "/$f" asar.txt || { echo "::error::app.asar NO contiene $f"; bad=1; }
+          done
+          [ "$bad" = 0 ] || exit 1
+          echo "app.asar OK ($(wc -l < asar.txt) entradas)"
+      - name: Crear sumas SHA256
+        working-directory: ${{ env.PROJ }}
+        shell: bash
+        run: |
+          cd dist
+          shopt -s nullglob
+          for f in *.exe *.dmg *.AppImage; do
+            (sha256sum "$f" 2>/dev/null || shasum -a 256 "$f") >> SHA256SUMS.txt
+          done
+          cat SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Ruby-Client-${{ matrix.os }}
+          path: |
+            ${{ env.PROJ }}/dist/*.exe
+            ${{ env.PROJ }}/dist/*.dmg
+            ${{ env.PROJ }}/dist/*.AppImage
+            ${{ env.PROJ }}/dist/SHA256SUMS.txt
+
+  publish-windows-release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: tests
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Localizar el proyecto
+        shell: bash
+        run: |
+          pj=$(find . -maxdepth 4 -name package.json -not -path '*/node_modules/*' | while read -r p; do d=$(dirname "$p"); [ -f "$d/main.js" ] && { echo "$d"; break; }; done)
+          [ -n "$pj" ] || { echo "::error::No se encontró package.json junto a main.js"; exit 1; }
+          echo "PROJ=$pj" >> "$GITHUB_ENV"
+      - name: Verificar que la etiqueta coincide con la versión
+        working-directory: ${{ env.PROJ }}
+        shell: bash
+        run: |
+          expected="v$(node -p "require('./package.json').version")"
+          [ "$GITHUB_REF_NAME" = "$expected" ] || { echo "::error::La etiqueta debe ser $expected"; exit 1; }
+      - name: Instalar dependencias
+        working-directory: ${{ env.PROJ }}
+        run: npm ci --no-audit --no-fund
+      - name: Crear y publicar Release de Windows con metadatos de actualización
+        working-directory: ${{ env.PROJ }}
+        run: npx electron-builder --config build/electron-builder.release.cjs --win --publish always
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}

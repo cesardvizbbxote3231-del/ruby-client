@@ -1,0 +1,94 @@
+{
+  "name": "xtl-client",
+  "productName": "Ruby Client",
+  "version": "1.0.65",
+  "description": "Ruby Client - Launcher de Minecraft Java con cuentas locales, perfiles, mods y modpacks",
+  "author": "Ruby Client",
+  "license": "UNLICENSED",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test --test-force-exit test/backend.test.js",
+    "test:ui": "node test/ui.test.js",
+    "dist": "electron-builder --win",
+    "dist:mac": "electron-builder --mac",
+    "dist:linux": "electron-builder --linux"
+  },
+  "dependencies": {
+    "archiver": "^5.3.2",
+    "electron-updater": "^6.3.0",
+    "minecraft-launcher-core": "^3.18.0",
+    "msmc": "^5.0.5"
+  },
+  "devDependencies": {
+    "electron": "^31.0.0",
+    "electron-builder": "^24.13.3",
+    "playwright-core": "^1.65.1"
+  },
+  "build": {
+    "appId": "com.xtl.client",
+    "productName": "Ruby Client",
+    "copyright": "Copyright © 2026 Ruby Client. Ruby Client no es un producto oficial de Minecraft ni está afiliado a Mojang ni a Microsoft.",
+    "compression": "maximum",
+    "asar": true,
+    "asarUnpack": [
+      "assets/**"
+    ],
+    "electronLanguages": [
+      "es",
+      "es-419",
+      "en-US"
+    ],
+    "files": [
+      "build/icon.ico",
+      "build/icon.png",
+      "main.js",
+      "preload.js",
+      "src/**",
+      "assets/**",
+      "docs/legal/**",
+      "package.json"
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "build/icon.ico",
+      "legalTrademarks": "Minecraft es marca de Mojang Studios / Microsoft"
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        }
+      ],
+      "category": "public.app-category.games",
+      "icon": "build/icon.png"
+    },
+    "linux": {
+      "target": "AppImage",
+      "category": "Game",
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "perMachine": false,
+      "allowElevation": true,
+      "createDesktopShortcut": "always",
+      "createStartMenuShortcut": true,
+      "shortcutName": "Ruby Client",
+      "runAfterFinish": true,
+      "language": "3082",
+      "license": "build/license.txt",
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/uninstallerIcon.ico",
+      "installerSidebar": "build/installerSidebar.bmp",
+      "uninstallerSidebar": "build/installerSidebar.bmp",
+      "deleteAppDataOnUninstall": false,
+      "artifactName": "Ruby-Client-Setup-${version}.exe"
+    }
+  }
+}

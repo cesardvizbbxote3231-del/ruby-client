@@ -1,0 +1,21 @@
+node_modules/
+dist*/
+outputs/
+.electron-cache/
+.electron-builder-cache/
+.playwright-browsers/
+*.part
+*.log
+asar.txt
+
+# Local credentials and signing material
+.env
+.env.*
+!.env.example
+secrets/
+*.p12
+*.pfx
+*.pem
+*.key
+credentials.json
+*.token

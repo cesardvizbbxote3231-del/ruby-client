@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="620" viewBox="0 0 1920 620" fill="none">
+  <defs>
+    <linearGradient id="sky" x1="130" y1="60" x2="1710" y2="600" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#100c12"/>
+      <stop offset=".48" stop-color="#241019"/>
+      <stop offset="1" stop-color="#5c1027"/>
+    </linearGradient>
+    <radialGradient id="moonGlow" cx="0" cy="0" r="1" gradientTransform="matrix(0 330 -410 0 1472 205)" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#ef284d" stop-opacity=".72"/>
+      <stop offset="1" stop-color="#e21d43" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="moon" x1="1330" y1="68" x2="1556" y2="294" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#ff526b"/>
+      <stop offset="1" stop-color="#bc1538"/>
+    </linearGradient>
+    <linearGradient id="horizon" x1="960" y1="240" x2="960" y2="620" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#5b162b" stop-opacity="0"/>
+      <stop offset="1" stop-color="#08080b" stop-opacity=".92"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#sky)" d="M0 0h1920v620H0z"/>
+  <path fill="url(#moonGlow)" d="M0 0h1920v620H0z"/>
+  <g fill="#f6a1ad" opacity=".64">
+    <rect x="1090" y="83" width="4" height="4"/><rect x="1194" y="153" width="3" height="3"/>
+    <rect x="1612" y="82" width="4" height="4"/><rect x="1716" y="199" width="3" height="3"/>
+    <rect x="1050" y="244" width="3" height="3"/><rect x="1581" y="322" width="4" height="4"/>
+    <rect x="1801" y="110" width="3" height="3"/><rect x="1007" y="132" width="3" height="3"/>
+  </g>
+  <!-- A square, pixel-lit ruby moon keeps the scene recognizably block-built. -->
+  <path fill="#190910" d="M1306 70h230v16h16v230h-16v16h-230v-16h-16V86h16V70Z" opacity=".45" transform="translate(14 18)"/>
+  <path fill="url(#moon)" d="M1322 70h198v14h14v198h-14v14h-198v-14h-14V84h14V70Z"/>
+  <path fill="#ff8394" d="M1336 84h170v12h12v30h-12v-12h-24v-12h-48V90h-98V84Z" opacity=".8"/>
+  <path fill="#a91032" d="M1322 238h14v30h184v14h-198v-14h-14v-42h14v12Zm198-84h14v128h-14V154Z" opacity=".7"/>
+  <path fill="#7d1029" d="M1374 132h28v28h-28zm56-14h28v28h-28zm28 42h28v28h-28zm-84 28h28v28h-28zm56 28h28v28h-28z" opacity=".38"/>
+  <!-- Distant block forest and broken ridgelines. -->
+  <path fill="#160d14" d="M0 380h122v-58h44v-72h68v82h32v-45h54v-83h70v105h40v-52h60v123h94v-76h56v-96h76v87h45v-45h46v124h86v-63h42v-104h70v144h70v-69h53v-84h72v117h41v-54h59v-92h69v132h54v-63h48v-70h77v120h90v-56h52v-93h68v139h86v241H0V380Z"/>
+  <path fill="#210d18" d="m0 435 152-58 90 23 112-79 107 44 124-91 93 56 103-53 96 68 93-93 121 79 107-91 100 73 95-53 126 57 104-46 101 74v225H0V435Z"/>
+  <path fill="#371020" d="m0 496 166-49 105 37 112-66 126 30 89-65 122 56 113-72 119 72 109-52 130 43 119-70 100 59 98-38 112 57v182H0V496Z"/>
+  <g fill="#120c12">
+    <path d="M180 485h22v-89h-22v-45h38v-48h46v48h39v45h-22v89h26v135H154V485h26Zm380-36h20v-75h-20v-42h39v-50h45v50h39v42h-20v75h25v171H534V449h26Zm1030 4h22v-82h-22v-44h42v-53h48v53h42v44h-22v82h28v167h-166V453h28Zm-250 26h18v-64h-18v-37h34v-42h42v42h34v37h-18v64h22v141h-136V479h22Z"/>
+  </g>
+  <path fill="url(#horizon)" d="M0 0h1920v620H0z"/>
+</svg>
