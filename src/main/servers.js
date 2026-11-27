@@ -12,12 +12,12 @@ const BUILT_INS = [
 ];
 const EVENT_PACKS = {
   'featured-sarexsafio-1': {
-    version: 'SAREXSAFIO4-XTL-1.21.1-v9',
-    filename: 'Sarexsafio4-XTL-1.21.1-v9-menu-sarex.mrpack',
-    title: 'Sarexsafio 4 · Pack oficial del evento',
-    url: 'https://github.com/cesardvizbbxote3231-del/ruby-client/releases/download/sarexsafio-v9/Sarexsafio4-XTL-1.21.1-v9-menu-sarex.mrpack',
-    sha256: 'c801524f440f2c748818801509f1feb87fa8316e400858e73211f45653f9f417',
-    size: 832913237,
+    version: 'SAREXSAFIO4-XTL-1.21.1-v11',
+    filename: 'Sarexsafio4-XTL-1.21.1-v11-completo-Qumara-4.2.7.mrpack.zip',
+    title: 'Sarexsafio 4 · Pack completo Qumara 4.2.7',
+    url: 'https://github.com/cesardvizbbxote3231-del/ruby-client/releases/download/sarexsafio-v11/Sarexsafio4-XTL-1.21.1-v11-completo-Qumara-4.2.7.mrpack.zip',
+    sha256: '5dd449904af945aa7aa1a245231f3ad02005e63191b8f59b3bdbd377f5ddd8d5',
+    size: 835449751,
     minecraft: '1.21.1',
     loader: 'fabric',
     loaderVersion: '0.20.1'

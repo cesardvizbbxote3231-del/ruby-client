@@ -55,7 +55,7 @@ jobs:
           missing=0
           for f in main.js preload.js package.json assets/modules.json build/icon.ico build/icon.png build/license.txt build/installerSidebar.bmp build/uninstallerIcon.ico \
             src/main/app.js src/main/accounts.js src/main/minecraft-oauth.js src/main/game.js src/main/java.js src/main/log.js src/main/modrinth.js src/main/net.js src/main/paths.js src/main/profiles.js src/main/settings.js src/main/versions.js src/main/zip.js \
-            src/renderer/index.html src/renderer/styles.css src/renderer/util.js src/renderer/skin3d.js src/renderer/app.js src/renderer/app2.js src/renderer/ui.js; do
+            src/renderer/index.html src/renderer/styles.css src/renderer/util.js src/renderer/skin3d.js src/renderer/app.js src/renderer/app2.js src/renderer/servers-ui.js src/renderer/home-ui.js src/renderer/ui.js; do
             [ -f "$f" ] || { echo "::error::Falta el archivo $f dentro de $pj"; missing=1; }
           done
           [ "$missing" = 0 ] || exit 1

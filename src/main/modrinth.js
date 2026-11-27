@@ -544,7 +544,7 @@ module.exports = function makeModrinth({ paths, profiles, versions, java, log, c
     if (url.protocol !== 'https:' || url.hostname !== 'github.com' || url.username || url.password) throw new Error('La descarga del modpack del evento no tiene un origen HTTPS permitido.');
     if (!/^[a-f\d]{64}$/i.test(String(descriptor.sha256 || '')) || !Number.isSafeInteger(Number(descriptor.size)) || Number(descriptor.size) < 1) throw new Error('El manifiesto del modpack del evento no tiene una verificación válida.');
     const filename = path.basename(String(descriptor.filename || ''));
-    if (!filename || !/\.mrpack$/i.test(filename)) throw new Error('El archivo del evento no es un modpack de Modrinth válido.');
+    if (!filename || !/\.mrpack(?:\.zip)?$/i.test(filename)) throw new Error('El archivo del evento no es un modpack de Modrinth válido.');
     const expectedHash = String(descriptor.sha256).toLowerCase();
     const target = path.join(paths.cache, 'packs', `sarexsafio-${expectedHash}.mrpack`);
     emit && emit('task', { label: `Descargando ${descriptor.title || 'el modpack del evento'} (${(Number(descriptor.size) / 1024 / 1024).toFixed(0)} MB)…` });
