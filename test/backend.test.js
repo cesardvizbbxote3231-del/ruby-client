@@ -85,7 +85,8 @@ test('versiones: lista todas, Java por versión y caché sin conexión', async t
   y.restore();
 });
 test('versiones: descarga solo el clasificador nativo oficial cuando no hay artefacto Maven general', async t => {
-  const x = boot(); t.after(x.restore), V = x.app.services.versions, client = Buffer.from('minecraft-client'), native = Buffer.from('windows-jinput-native');
+  const versionModule = require('../src/main/versions');
+  const x = boot({ versionsPlatformInfo: () => versionModule.platformInfo('win32', {}, 'x64') }); t.after(x.restore), V = x.app.services.versions, client = Buffer.from('minecraft-client'), native = Buffer.from('windows-jinput-native');
   const clientUrl = 'https://cdn.test/minecraft-1.16.5.jar', nativeUrl = 'https://libraries.minecraft.net/net/java/jinput/jinput-platform/2.0.5/jinput-platform-2.0.5-natives-windows.jar';
   x.w.files.set(clientUrl, client); x.w.files.set(nativeUrl, native);
   x.w.versionMetadata['1.16.5'] = { id: '1.16.5', javaVersion: { majorVersion: 8 }, downloads: { client: { url: clientUrl, sha1: sha1(client) } }, libraries: [{

@@ -186,7 +186,7 @@ function makeTestJava({ paths, world: w }) {
   };
   return { findManaged, installManaged, detectSystem, list, resolve, probe, parseMajor: text => { const m = /version "(\d+)(?:\.(\d+))?/.exec(String(text || '')); return m ? (+m[1] === 1 ? +m[2] : +m[1]) : 0; }, hostArch: () => hostArch };
 }
-function boot({ client = FakeClient, onEvent, installerVersions = [], javaServiceFactory = makeTestJava, microsoftAuthFactory } = {}) {
+function boot({ client = FakeClient, onEvent, installerVersions = [], javaServiceFactory = makeTestJava, microsoftAuthFactory, versionsPlatformInfo } = {}) {
   const w = world(), dir = tmp(), pf = fakePlatform(), events = [], origFetch = global.fetch; global.fetch = w.fetch;
   w.jre = makeJreTgz(tmp('jre-'), fakeJavaScript(w.forgeScript || ''));
   const createApp = require('../src/main/app');
@@ -194,7 +194,7 @@ function boot({ client = FakeClient, onEvent, installerVersions = [], javaServic
     microsoftAuthFactory,
     javaServiceFactory: opts => javaServiceFactory({ ...opts, world: w }),
     gameServiceFactory: opts => require('../src/main/game')({ ...opts, startupStabilityMs: 10 }),
-    versionsServiceFactory: (opts) => require('../src/main/versions')({ ...opts, runInstaller: async (_java, _args, cwd) => {
+    versionsServiceFactory: (opts) => require('../src/main/versions')({ ...opts, platformInfo: versionsPlatformInfo, runInstaller: async (_java, _args, cwd) => {
       const id = installerVersions.shift(); if (!id) return;
       const d = path.join(cwd, 'versions', id); fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(d, id + '.json'), JSON.stringify({ id }));
     } }) });

@@ -3,14 +3,14 @@ const { json, download, pool, safeJoin } = require('./net');
 const { hostArch, javaMajorFallback } = require('./java-runtime');
 const MANIFEST = 'https://piston-meta.mojang.com/mc/game/version_manifest_v2.json';
 const META = { fabric: 'https://meta.fabricmc.net/v2', quilt: 'https://meta.quiltmc.org/v3' };
-function platformInfo(platform = process.platform, env = process.env, nodeArch = process.arch) {
+function getPlatformInfo(platform = process.platform, env = process.env, nodeArch = process.arch) {
   const name = platform === 'win32' ? 'windows' : platform === 'darwin' ? 'osx' : 'linux';
   const arch = hostArch(platform, env, nodeArch);
   const javaArch = arch === 'x64' ? 'amd64' : arch === 'x86' ? 'x86' : arch === 'arm64' ? 'aarch64' : '';
   const classifierArch = arch === 'x64' ? '64' : arch === 'x86' ? '32' : arch === 'arm64' ? 'arm64' : '';
   return { name, arch, javaArch, classifierArch, release: os.release() };
 }
-function libraryAllowed(lib, features = {}, platform = platformInfo()) {
+function libraryAllowed(lib, features = {}, platform = getPlatformInfo()) {
   if (!lib.rules || !lib.rules.length) return true;
   let allowed = false;
   for (const rule of lib.rules) {
@@ -24,7 +24,8 @@ function libraryAllowed(lib, features = {}, platform = platformInfo()) {
   }
   return allowed;
 }
-module.exports = function makeVersions({ paths, log, runInstaller: suppliedInstaller } = {}) {
+module.exports = function makeVersions({ paths, log, runInstaller: suppliedInstaller, platformInfo: suppliedPlatformInfo } = {}) {
+  const resolvePlatformInfo = typeof suppliedPlatformInfo === 'function' ? suppliedPlatformInfo : getPlatformInfo;
   let man = null, manifestLoad = null, loaderIndexLoad = null; const installing = new Map();
   const cacheJson = async (file, url, validate = () => true) => {
     const f = path.join(paths.cache, file);
@@ -168,7 +169,7 @@ module.exports = function makeVersions({ paths, log, runInstaller: suppliedInsta
       fs.mkdirSync(vdir, { recursive: true });
       const v = await cacheJson(path.join('versions', id + '.json'), e.url);
       fs.writeFileSync(vfile, JSON.stringify(v));
-      const platform = platformInfo(), launchFeatures = { is_demo_user: false, has_custom_resolution: false, has_quick_plays_support: false, ...features };
+      const platform = resolvePlatformInfo(), launchFeatures = { is_demo_user: false, has_custom_resolution: false, has_quick_plays_support: false, ...features };
       if (!v.downloads?.client?.url) throw new Error('Minecraft no public?? el archivo ejecutable para esta versi??n.');
       const jobs = [];
       const add = (url, dest, sha1) => { if (url && dest) jobs.push({ url, dest, sha1 }); };
@@ -223,6 +224,6 @@ module.exports = function makeVersions({ paths, log, runInstaller: suppliedInsta
   }
   return { list, has, entry, javaMajor, installLoader, installVanilla, installed, installedList, loadersFor, loaderIndex, markInstalled, manifest, removeCustomVersion };
 };
-module.exports.platformInfo = platformInfo;
+module.exports.platformInfo = getPlatformInfo;
 module.exports.libraryAllowed = libraryAllowed;
 module.exports.javaMajorFallback = javaMajorFallback;
