@@ -52,8 +52,9 @@
   const paintFeatured = () => {
     const grid = $('#home-featured-grid');
     if (!grid) return;
-    const servers = (S.servers || []).filter(s => !String(s.id).startsWith('custom_')).slice(0, 3);
-    grid.innerHTML = (servers.length ? servers : fallback).map(serverTile).join('');
+    const currentById = new Map((S.servers || []).map(server => [String(server.id), server]));
+    const servers = fallback.map(server => ({ ...(currentById.get(server.id) || {}), ...server, status: currentById.get(server.id)?.status || null }));
+    grid.innerHTML = servers.map(serverTile).join('');
   };
   const loadFeatured = () => {
     const loaded = (S.servers || []).length || typeof X.loadServerList !== 'function' ? Promise.resolve() : Promise.resolve().then(() => X.loadServerList());
