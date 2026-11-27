@@ -1470,6 +1470,11 @@ input[type=search],input[type=text],input[type=number],select{transition:border-
 #skins .skin-save-look:hover:not(:disabled){filter:brightness(1.08);box-shadow:0 7px 18px #e92e4a2b}
 #skins .skin-sync-note{flex:none;margin:0;padding:7px 9px;border-color:#ffffff10;border-radius:8px;background:#100e11;color:#817981;font-size:.57rem;line-height:1.4}
 #skins .skin-sync-note>span{display:none}
+#skins .skin-sync-note{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 11px;font-size:.64rem;line-height:1.45}
+#skins .skin-sync-note>span{display:block;min-width:0}
+#skins .skin-sync-note.offline{border-color:#bd405744;background:#1a1115;color:#c9b9bf}
+#skins .skin-sync-note .btn{flex:none;min-height:30px;padding:5px 9px;font-size:.62rem}
+@container (max-width:560px){#skins .skin-sync-note{align-items:stretch;flex-direction:column}#skins .skin-sync-note .btn{align-self:flex-start}}
 @container (min-width:901px){#skins .skin-studio{grid-template-columns:minmax(0,1.62fr) minmax(350px,.95fr)}#skins .skin-preview-panel{order:0;position:sticky;top:7px;height:calc(100dvh - 112px);min-height:470px}#skins .skin-workspace{order:0}#skins .skin-work-card{max-height:calc(100dvh - 222px);overflow:auto}}
 @container (max-width:900px){#skins .skin-studio{grid-template-columns:minmax(0,1fr);min-height:0}#skins .skin-preview-panel{position:relative;top:auto;order:0;width:100%;height:clamp(430px,68vw,610px);min-height:0}#skins .skin-workspace{order:1}#skins .skin-work-card{max-height:none;overflow:visible}#skins .skin-default-grid{grid-template-columns:repeat(9,minmax(68px,1fr))}}
 @container (max-width:560px){#skins .skin-changer-heading{align-items:flex-start;flex-direction:column}#skins .skin-changer-actions{width:100%;justify-content:flex-start}#skins .skin-changer-actions .btn{flex:1;padding-inline:7px;font-size:.63rem}#skins .skin-lookup-row{align-items:stretch;flex-wrap:wrap}#skins .skin-lookup{flex-basis:100%}#skins .skin-file-button{flex:1}#skins .skin-history-heading{align-items:stretch;flex-direction:column}#skins .skin-history-tools{width:100%}#skins .skin-history-tools .skin-search{width:auto;flex:1}#skins .skin-default-grid{grid-template-columns:repeat(9,minmax(66px,1fr))}#skins .skin-preview-panel{height:clamp(390px,105vw,500px);padding:6px}#skins .skin-profile-title>b{font-size:1.02rem}}
@@ -1772,6 +1777,22 @@ input:focus-visible,select:focus-visible,button:focus-visible{outline-color:#ff7
 @media(max-width:920px){#home .home-hero{min-height:0}#home .home-hero-main{grid-template-columns:minmax(0,1fr);gap:18px;min-height:0;padding:28px 24px 22px}#home .home-launch-panel{min-height:0;max-width:540px;margin-left:auto}#home .home-server-grid{grid-template-columns:repeat(2,minmax(0,1fr))}#home .home-server-card:last-child{grid-column:1/-1}#home .home-server-card:last-child .home-server-cover{height:clamp(150px,20vw,200px)}}
 @media(max-width:620px){#home .home-hero-main{gap:12px;padding:22px 16px 18px}#home .home-copy h1{font-size:clamp(2.35rem,10vw,3.15rem)}#home .home-copy .home-game-version{margin-bottom:19px;font-size:.9rem}#home .home-instance-row{max-width:100%}#home .home-profile-picker{max-width:none}#home .home-profile-trigger{min-height:62px;padding:6px 8px}#home .home-profile-trigger .pi{width:44px;height:44px}#home .home-profile-current b{font-size:.9rem}#home .home-profile-current small{font-size:.7rem}#home .home-loader-pill{padding:5px 7px;font-size:.66rem}#home .home-launch-panel{gap:10px}#home .home-launch-actions{flex-wrap:wrap}#home .home-play-split{min-width:180px;max-width:none}#home .home-quick-actions{justify-content:flex-end;flex:1}#home .home-quick-actions .home-profile-action{padding-inline:10px}#home .home-launch-caption{justify-content:center}#home .home-server-grid{grid-template-columns:minmax(0,1fr)}#home .home-server-card:last-child{grid-column:auto}#home .home-server-cover,#home .home-server-card:last-child .home-server-cover{height:clamp(165px,52vw,220px)}}
 @media(prefers-reduced-motion:reduce){#home .home-server-card,#home .home-server-actions .btn,#home #playbtn.btn.xl{animation:none!important;transition:none!important}#home .home-server-card:hover,#home .home-server-actions .btn:hover,#home #playbtn.btn.xl:hover:not(:disabled){transform:none}}
+
+/* Promociones patrocinadas: tarjetas discretas, sin scripts publicitarios ni seguimiento propio. */
+#home .home-promotion-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:14px}
+#home .home-promotion-grid[hidden]{display:none}
+#home .home-sponsored-card{display:grid;grid-template-columns:112px minmax(0,1fr) auto;align-items:center;gap:14px;min-width:0;min-height:102px;padding:10px;border:1px solid #ffffff17;border-radius:15px;background:linear-gradient(115deg,#171116,#100e11 66%,#1c1016);box-shadow:0 8px 20px #0003;animation:homeCardIn .2s both;animation-delay:calc(var(--card-i)*35ms)}
+#home .home-sponsored-art{display:grid;width:112px;height:80px;object-fit:cover;place-items:center;border-radius:10px;background:#24131b;color:#ff536f;font-size:1.4rem}
+#home .home-sponsored-copy{display:grid;gap:4px;min-width:0}
+#home .home-sponsored-label{color:#ff8295;font-size:.58rem;font-weight:800;letter-spacing:.13em}
+#home .home-sponsored-copy>b{overflow:hidden;color:var(--fg);font-size:.9rem;text-overflow:ellipsis;white-space:nowrap}
+#home .home-sponsored-copy>p{display:-webkit-box;overflow:hidden;margin:0;color:var(--mut);font-size:.75rem;line-height:1.4;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+#home .home-sponsored-copy>small{color:#99909a;font-size:.66rem}
+#home .home-sponsored-cta{white-space:nowrap}
+#home .home-sponsored-card:hover{border-color:#b73d5766}
+@media(max-width:920px){#home .home-promotion-grid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:620px){#home .home-sponsored-card{grid-template-columns:76px minmax(0,1fr);gap:10px;min-height:82px;padding:8px}#home .home-sponsored-art{width:76px;height:64px;grid-row:span 2}#home .home-sponsored-copy>p{font-size:.7rem}#home .home-sponsored-cta{grid-column:2;justify-self:start}}
+@media(prefers-reduced-motion:reduce){#home .home-sponsored-card{animation:none}}
 
 /* Instancias: cabecera cinematográfica con el bosque Ruby y biblioteca más clara. */
 #profiles{position:relative;isolation:isolate}

@@ -1,5 +1,6 @@
 const fs = require('fs'), path = require('path');
-const { json, download, hashFile, pool, safeJoin, UA } = require('./net'), { readZip } = require('./zip');
+const { json, download, hashFile, pool, safeJoin, UA } = require('./net');
+const { inspect: inspectMrpack, extractOverrides } = require('./mrpack-archive');
 const MR = 'https://api.modrinth.com/v2', Q = a => encodeURIComponent(JSON.stringify(a));
 const FABRIC_API_PROJECT = 'P7dR8mSH';
 const DIRS = { mod: 'mods', resourcepack: 'resourcepacks', shader: 'shaderpacks' };
@@ -176,18 +177,20 @@ module.exports = function makeModrinth({ paths, profiles, versions, java, log, c
   }
   function indexedProjectFile(id, projectId, provider = 'modrinth') {
     const index = readCatalogIndex(id), dir = modsDir(id), wanted = String(projectId);
-    return Object.entries(index).find(([file, record]) => record && hasCatalogProject(record, provider, wanted) && fs.existsSync(path.join(dir, path.basename(file))))?.[0] || '';
+    const matches = Object.entries(index).filter(([file, record]) => record && hasCatalogProject(record, provider, wanted) && fs.existsSync(path.join(dir, path.basename(file))));
+    const found = matches.find(([file]) => !/\.jar\.disabled$/i.test(path.basename(file))) || matches[0];
+    return found ? path.basename(found[0]) : '';
   }
   async function installFile(v, dest, emit) {
     const f = primary(v); if (!f || !f.url) throw new Error('Modrinth no devolvió un archivo descargable.');
     const fn = path.basename(f.filename), disabled = dest + '.disabled', existing = fs.existsSync(dest) ? dest : fs.existsSync(disabled) ? disabled : '';
     if (existing) {
       const expected = f.hashes && f.hashes.sha1;
-      if (expected && await hashFile(existing) === expected) return { file: fn, enabled: existing === dest };
+      if (expected && await hashFile(existing) === expected) return { file: fn, enabled: existing === dest, created: false };
       throw new Error(`Ya existe un archivo distinto llamado «${path.basename(existing)}» en esta instancia; Ruby lo conservó para evitar sobrescribir otro mod.`);
     }
     await download(f.url, dest, { sha1: f.hashes && f.hashes.sha1, onProgress: d => emit && emit('progress', { label: 'Descargando ' + fn, cur: d.received, total: d.total }) });
-    return { file: fn, enabled: true };
+    return { file: fn, enabled: true, created: true };
   }
   function setResourcePackEnabled(profile, filename, enabled) {
     const file = path.join(profiles.dir(profile), 'options.txt'), marker = 'file/' + path.basename(filename);
@@ -207,6 +210,57 @@ module.exports = function makeModrinth({ paths, profiles, versions, java, log, c
   async function installProject(args, emit, seen = new Set(), out = []) {
     const { profile, id, type = 'mod', skipIfInstalled = false } = args, isRoot = seen.size === 0, lock = `${profile}:modrinth:${id}`;
     if (!Object.hasOwn(DIRS, type)) throw new Error('Tipo de contenido no compatible.');
+    const transaction = [], outStart = out.length;
+    const rollback = error => {
+      const removed = [], restored = [], cleanupErrors = [];
+      for (const item of [...transaction].reverse()) {
+        const { filename, directory, catalog } = item;
+        if (path.basename(filename) !== filename || !Object.values(DIRS).includes(directory)) continue;
+        const folder = path.join(profiles.dir(profile), directory), target = safeJoin(folder, filename);
+        try {
+          if (item.action === 'restore') {
+            const previous = safeJoin(folder, item.restoreAs);
+            if (fs.existsSync(target)) throw new Error(`«${filename}» ya existe; no se sobrescribió al restaurar`);
+            const stat = fs.lstatSync(previous);
+            if (!stat.isFile() || stat.isSymbolicLink()) throw new Error(`«${item.restoreAs}» dejó de ser un archivo normal`);
+            fs.renameSync(previous, target);
+            restored.push(filename);
+            continue;
+          }
+          const stat = fs.lstatSync(target);
+          if (!stat.isFile() || stat.isSymbolicLink()) throw new Error(`«${filename}» dejó de ser un archivo normal`);
+          fs.rmSync(target);
+          removed.push(item);
+        } catch (cleanupError) {
+          if (cleanupError.code !== 'ENOENT') cleanupErrors.push(`${filename}: ${cleanupError.message}`);
+        }
+      }
+      if (removed.length) {
+        try {
+          const modFiles = removed.filter(item => item.catalog).map(item => item.filename);
+          if (modFiles.length) {
+            const index = readCatalogIndex(profile);
+            for (const filename of modFiles) delete index[filename];
+            writeCatalogIndex(profile, index);
+          }
+        } catch (cleanupError) { cleanupErrors.push('índice de mods: ' + cleanupError.message); }
+      }
+      if (removed.length || restored.length) {
+        catalogLoads.delete(profile);
+        log.warn(`Instalación incompleta de ${id}: se retiraron los archivos nuevos ${removed.map(item => item.filename).join(', ') || 'ninguno'}${restored.length ? ` y se restauraron ${restored.join(', ')}` : ''}.`);
+      }
+      if (transaction.length) out.splice(outStart);
+      if (removed.length || restored.length) {
+        if (removed.length) error.message += `\nRuby retiró ${removed.length} archivo(s) nuevo(s) de este intento`;
+        if (restored.length) error.message += `${removed.length ? ' y ' : '\nRuby '}restauró ${restored.length} mod(s) anteriores`;
+        error.message += ' para dejar la instancia en su estado anterior.';
+      }
+      if (cleanupErrors.length) {
+        log.warn(`No se pudo completar la limpieza tras el fallo de instalación de ${id}: ${cleanupErrors.join('; ')}`);
+        error.message += `\nRuby no pudo completar toda la limpieza de esta operación: ${cleanupErrors.join('; ')}.`;
+      }
+      return error;
+    };
     if (isRoot && type === 'mod') {
       if (activeProjectInstalls.has(lock)) throw new Error('Este mod ya se está instalando en esta instancia.');
       activeProjectInstalls.add(lock);
@@ -230,10 +284,13 @@ module.exports = function makeModrinth({ paths, profiles, versions, java, log, c
           if (skipIfInstalled) return out;
           throw new Error(`«${already.title || args.catalog?.title || id}» ya está instalado en esta instancia (${already.file}).`);
         }
-        return await installProjectFiles(args, emit, seen, out, skipIfInstalled);
+        return await installProjectFiles(args, emit, seen, out, skipIfInstalled, transaction);
+      } catch (error) {
+        throw rollback(error);
       } finally { activeProjectInstalls.delete(lock); catalogLoads.delete(profile); }
     }
-    return installProjectFiles(args, emit, seen, out, skipIfInstalled);
+    try { return await installProjectFiles(args, emit, seen, out, skipIfInstalled, transaction); }
+    catch (error) { throw rollback(error); }
   }
   async function ensureFabricApi(profile, emit) {
     const p = profiles.get(profile);
@@ -241,16 +298,36 @@ module.exports = function makeModrinth({ paths, profiles, versions, java, log, c
     const current = await catalogFiles(profile);
     if (!current.resolved) throw new Error('No se pudo comprobar la carpeta de mods antes de añadir Fabric API. Revisa la conexión e inténtalo de nuevo.');
     const linked = current.files.find(file => hasCatalogProject(file, 'modrinth', FABRIC_API_PROJECT));
-    if (linked) return [linked.file];
+    if (linked?.enabled) return [linked.file];
+    if (linked) return installProject({ profile, id: FABRIC_API_PROJECT, type: 'mod', catalog: { title: 'Fabric API' } }, emit);
     // Recognize an existing local/manual copy even if it has no Modrinth index
     // entry, so profile creation never writes a second Fabric API JAR.
-    const named = current.files.find(file => /^fabric-api-[\w.+-]+\.jar$/i.test(file.file));
-    if (named) return [named.file];
+    const named = current.files.find(file => /^fabric-api-[\w.+-]+\.jar(?:\.disabled)?$/i.test(file.file));
+    if (named?.enabled) return [named.file];
+    if (named) { toggle(profile, named.file); return [named.file.slice(0, -'.disabled'.length)]; }
     return installProject({ profile, id: FABRIC_API_PROJECT, type: 'mod', catalog: { title: 'Fabric API' } }, emit);
   }
-  async function installProjectFiles({ profile, id, type = 'mod', catalog }, emit, seen, out, skipIfInstalled = false) {
+  async function installProjectFiles({ profile, id, type = 'mod', catalog }, emit, seen, out, skipIfInstalled = false, transaction = []) {
     if (seen.has(id)) return out;
-    if (type === 'mod' && indexedProjectFile(profile, id)) return out;
+    if (type === 'mod') {
+      const linked = indexedProjectFile(profile, id);
+      if (linked) {
+        if (/\.jar\.disabled$/i.test(linked)) {
+          const folder = modsDir(profile), from = safeJoin(folder, linked), enabledName = linked.slice(0, -'.disabled'.length), to = safeJoin(folder, enabledName);
+          if (fs.existsSync(to)) throw new Error(`La dependencia obligatoria «${id}» está desactivada y ya existe una copia activa «${enabledName}». Revisa esa instancia antes de instalar el mod.`);
+          const stat = fs.lstatSync(from);
+          if (!stat.isFile() || stat.isSymbolicLink()) throw new Error(`No se pudo activar la dependencia «${id}»: el archivo no es un JAR normal.`);
+          fs.renameSync(from, to);
+          transaction.push({ filename: enabledName, directory: DIRS.mod, catalog: true, action: 'restore', restoreAs: linked, restoreIndex: true });
+          const index = readCatalogIndex(profile), record = index[linked];
+          if (record) { delete index[linked]; index[enabledName] = { ...record, file: enabledName, size: stat.size, mtimeMs: stat.mtimeMs }; writeCatalogIndex(profile, index); }
+          catalogLoads.delete(profile);
+          log.info(`Se activó ${linked} porque es una dependencia obligatoria del mod ${id}.`);
+          emit && emit('task', { label: 'Activada dependencia requerida: ' + enabledName });
+        }
+        return out;
+      }
+    }
     seen.add(id);
     const isRoot = seen.size === 1;
     const p = profiles.get(profile);
@@ -279,18 +356,28 @@ module.exports = function makeModrinth({ paths, profiles, versions, java, log, c
     const conflicts = present.filter(file => { const family = /^(sodium|iris|embeddium|rubidium|optifine)(?:[-_.].*)?\.jar$/i.exec(file)?.[1]?.toLowerCase(); return family && conflictFamilies.includes(family); });
     if (conflicts.length) throw new Error(`No se puede instalar ${fn} junto con ${conflicts.join(', ')}. Quita o desactiva el otro renderer primero; Sodium, Embeddium, Rubidium y OptiFine no se deben mezclar.`);
     const installed = await installFile(v, safeJoin(d, fn), emit);
+    if (installed.created) transaction.push({ filename: fn, directory: DIRS[type], catalog: type === 'mod' });
     if (type === 'mod') recordCatalogFile(profile, installed.file, { projectId: String(id), provider: 'modrinth', title: String(catalog?.title || ''), icon: /^https:\/\//i.test(String(catalog?.icon || '')) ? String(catalog.icon) : '', gameVersions: v.game_versions || [], loaders: v.loaders || [] });
-    if (renderFamily) {
-      for (const old of listFiles(profile).filter(x => x.enabled && x.file.toLowerCase() !== fn.toLowerCase() && new RegExp('^' + renderFamily + '(?:[-_.].*)?\\.jar$', 'i').test(x.file))) {
-        const oldPath = path.join(d, old.file);
-        try { fs.renameSync(oldPath, oldPath + '.disabled'); log.info(`Se desactivó ${old.file} al instalar la versión compatible ${fn}.`); } catch (error) { log.warn(`No se pudo desactivar la versión anterior de ${renderFamily}: ${error.message}`); }
-      }
-    }
     if (type === 'resourcepack') setResourcePackEnabled(profile, fn, true);
     out.push(fn); log.info(`Instalado ${fn} en ${p.name}`); emit && emit('task', { label: 'Instalado: ' + fn });
     if (type === 'mod') for (const dep of v.dependencies || []) if (dep.dependency_type === 'required') {
       const pid = dep.project_id || (dep.version_id && (await json(`${MR}/version/${dep.version_id}`)).project_id);
-      if (pid) await installProjectFiles({ profile, id: pid, type }, emit, seen, out, true);
+      if (pid) await installProjectFiles({ profile, id: pid, type }, emit, seen, out, true, transaction);
+    }
+    // Keep the old renderer enabled until every required dependency is ready.
+    // If any step fails, the transaction can restore these old jars as well as
+    // remove only the new files downloaded by this attempt.
+    if (renderFamily) {
+      for (const old of listFiles(profile).filter(x => x.enabled && x.file.toLowerCase() !== fn.toLowerCase() && new RegExp('^' + renderFamily + '(?:[-_.].*)?\\.jar$', 'i').test(x.file))) {
+        const oldPath = path.join(d, old.file), disabledPath = oldPath + '.disabled';
+        try {
+          fs.renameSync(oldPath, disabledPath);
+          transaction.push({ filename: old.file, directory: DIRS.mod, catalog: true, action: 'restore', restoreAs: path.basename(disabledPath) });
+          log.info(`Se desactivó ${old.file} al instalar la versión compatible ${fn}.`);
+        } catch (error) {
+          throw new Error(`No se pudo sustituir de forma segura el renderer anterior ${old.file}; Ruby revertirá los archivos de esta instalación. ${error.message}`);
+        }
+      }
     }
     return out;
   }
@@ -378,8 +465,11 @@ module.exports = function makeModrinth({ paths, profiles, versions, java, log, c
     if (!mod) throw new Error('Módulo desconocido');
     if (!['fabric', 'quilt'].includes(p.loader)) throw new Error('Los módulos rápidos requieren un perfil Fabric o Quilt.');
     if (on) {
-      const files = new Set(), seen = new Set(); let ok = 0;
-      for (const it of mod.mods) { try { const pid = await resolveItem(it, p); if (!pid) throw 0; (await installProject({ profile, id: pid }, emit, seen)).forEach(f => files.add(f)); ok++; } catch { log.warn(`Módulo ${id}: no disponible ${it.s || it.q} para ${p.mc}`); } }
+      const files = new Set(); let ok = 0;
+      // Each top-level mod needs its own dependency graph. Sharing `seen`
+      // across roots makes a failed dependency look installed to later roots,
+      // leaving a partial quick module in Fabric profiles.
+      for (const it of mod.mods) { try { const pid = await resolveItem(it, p); if (!pid) throw 0; (await installProject({ profile, id: pid }, emit, new Set())).forEach(f => files.add(f)); ok++; } catch (error) { log.warn(`Módulo ${id}: no disponible ${it.s || it.q} para ${p.mc}: ${error.message}`); } }
       if (!ok) throw new Error(`Ningún mod de «${mod.name}» existe para Minecraft ${p.mc}.`);
       mf[id] = { on: true, files: [...files] };
     } else {
@@ -390,14 +480,16 @@ module.exports = function makeModrinth({ paths, profiles, versions, java, log, c
     fs.writeFileSync(MF(profile), JSON.stringify(mf)); return moduleList(profile);
   }
   /* ---------- Modpacks (.mrpack) ---------- */
-  async function importPack(file, fallbackName, emit) {
-    const z = readZip(fs.readFileSync(file)), ie = z.find(e => e.name === 'modrinth.index.json'); if (!ie) throw new Error('El archivo no es un modpack de Modrinth (.mrpack)');
-    let idx; try { idx = JSON.parse(ie.data().toString('utf8')); } catch { throw new Error('El índice del modpack está dañado y no se pudo leer.'); }
+  async function importPack(file, fallbackName, emit, eventMetadata = {}) {
+    const { entries: archiveEntries, index: idx } = await inspectMrpack(file);
     const dep = idx.dependencies || {};
     if (!/^\d+(?:\.\d+)+$/.test(String(dep.minecraft || '')) || !Array.isArray(idx.files)) throw new Error('El modpack no declara una versión de Minecraft ni una lista válida de archivos.');
     const hit = PACK_LOADERS.find(([k]) => dep[k]);
     if (hit && typeof dep[hit[0]] !== 'string') throw new Error('La versión del cargador en el modpack no es válida.');
     const loader = hit ? hit[1] : 'vanilla', lv = hit ? dep[hit[0]] : null;
+    if ((eventMetadata.minecraft && dep.minecraft !== eventMetadata.minecraft) || (eventMetadata.loader && loader !== eventMetadata.loader)) throw new Error('La versión de Minecraft o el cargador del pack no coincide con el servidor del evento.');
+    const overrideFiles = archiveEntries.filter(entry => !entry.isDir && /^(?:client-)?overrides\//.test(entry.name));
+    const overrideModPaths = new Set(overrideFiles.map(entry => entry.name.replace(/^(?:client-)?overrides\//, '').replace(/\\/g, '/').toLowerCase()).filter(name => /^mods\/[^/]+\.jar$/i.test(name)));
     const optionalFiles = idx.files.filter(x => x?.env?.client === 'optional');
     const candidates = idx.files.filter(x => x?.env?.client !== 'unsupported' && x?.env?.client !== 'optional');
     const files = [], destinations = new Map(), modHashes = new Set(); let duplicateCount = 0;
@@ -434,7 +526,7 @@ module.exports = function makeModrinth({ paths, profiles, versions, java, log, c
       files.push(file);
     }
     if (files.some(x => !x || typeof x.path !== 'string' || !Array.isArray(x.downloads) || !x.downloads.some(u => typeof u === 'string' && /^https:\/\//i.test(u)))) throw new Error('El índice del modpack contiene un archivo sin ruta o sin descarga HTTPS válida.');
-    const p = await profiles.create({ name: (idx.name || fallbackName || 'Modpack').slice(0, 40), mc: dep.minecraft, loader, loaderVersion: lv, shareSaves: false, modpack: true, worldsModeExplicit: true, icon: { type: 'emoji', v: '📦' } }, emit);
+    const p = await profiles.create({ name: (idx.name || fallbackName || 'Modpack').slice(0, 40), mc: dep.minecraft, loader, loaderVersion: lv, shareSaves: false, modpack: true, worldsModeExplicit: true, eventServerId: eventMetadata.eventServerId, eventPackVersion: eventMetadata.eventPackVersion, eventPackSha256: eventMetadata.eventPackSha256, icon: { type: 'emoji', v: '📦' } }, emit);
     const d = profiles.dir(p.id); let n = 0;
     try {
       await pool(files, async x => {
@@ -442,21 +534,41 @@ module.exports = function makeModrinth({ paths, profiles, versions, java, log, c
         for (const u of x.downloads) { try { await download(u, dest, { sha1: x.hashes && x.hashes.sha1 }); err = null; break; } catch (e) { err = e; } }
         if (err) throw err; emit && emit('progress', { label: 'Modpack', cur: ++n, total: files.length });
       });
-      for (const e of z) for (const pre of ['overrides/', 'client-overrides/']) {
-        if (!e.name.startsWith(pre)) continue;
-        const rel = e.name.slice(pre.length); if (!rel) continue;
-        const t = safeJoin(d, rel);
-        if (e.isDir || e.isDirectory) fs.mkdirSync(t, { recursive: true });
-        else { fs.mkdirSync(path.dirname(t), { recursive: true }); fs.writeFileSync(t, e.data()); }
-      }
+      await extractOverrides(file, archiveEntries, d, emit);
     } catch (e) { await profiles.remove(p.id); throw e; }
-    const installedMods = files.filter(file => /^mods\/[^/]+\.jar$/i.test(String(file.path).replace(/\\/g, '/'))).length;
-    return { profile: profiles.get(p.id), importSummary: { provider: 'modrinth', installed: installedMods, files: files.length, optional: optionalFiles.length, duplicates: duplicateCount } };
+    const installedMods = files.filter(file => /^mods\/[^/]+\.jar$/i.test(String(file.path).replace(/\\/g, '/'))).length + overrideModPaths.size;
+    return { profile: profiles.get(p.id), importSummary: { provider: 'modrinth', installed: installedMods, files: files.length + overrideFiles.length, optional: optionalFiles.length, duplicates: duplicateCount } };
+  }
+  async function installPackUrl(descriptor, emit) {
+    const url = new URL(String(descriptor?.url || ''));
+    if (url.protocol !== 'https:' || url.hostname !== 'github.com' || url.username || url.password) throw new Error('La descarga del modpack del evento no tiene un origen HTTPS permitido.');
+    if (!/^[a-f\d]{64}$/i.test(String(descriptor.sha256 || '')) || !Number.isSafeInteger(Number(descriptor.size)) || Number(descriptor.size) < 1) throw new Error('El manifiesto del modpack del evento no tiene una verificación válida.');
+    const filename = path.basename(String(descriptor.filename || ''));
+    if (!filename || !/\.mrpack$/i.test(filename)) throw new Error('El archivo del evento no es un modpack de Modrinth válido.');
+    const expectedHash = String(descriptor.sha256).toLowerCase();
+    const target = path.join(paths.cache, 'packs', `sarexsafio-${expectedHash}.mrpack`);
+    emit && emit('task', { label: `Descargando ${descriptor.title || 'el modpack del evento'} (${(Number(descriptor.size) / 1024 / 1024).toFixed(0)} MB)…` });
+    await download(url.toString(), target, {
+      sha256: expectedHash,
+      expectedSize: Number(descriptor.size),
+      timeoutMs: 45 * 60 * 1000,
+      onProgress: progress => emit && emit('progress', { label: 'Descargando modpack del evento', cur: progress.received, total: progress.total || Number(descriptor.size) })
+    });
+    emit && emit('task', { label: 'Verificando e instalando el pack del evento…' });
+    const result = await importPack(target, descriptor.title, emit, {
+      eventServerId: descriptor.serverId,
+      eventPackVersion: descriptor.version,
+      eventPackSha256: expectedHash,
+      minecraft: descriptor.minecraft,
+      loader: descriptor.loader
+    });
+    try { fs.rmSync(target, { force: true }); } catch (error) { log.warn(`El perfil de Sarexsafio quedó instalado, pero no se pudo liberar el archivo temporal del modpack: ${error.message}`); }
+    return result;
   }
   async function installPackProject(id, title, emit) {
     const v = await pickVersion(id, {}); if (!v) throw new Error('Este modpack no tiene versiones disponibles');
     const f = primary(v), tmp = path.join(paths.cache, 'packs', path.basename(f.filename));
     emit && emit('task', { label: 'Descargando modpack…' }); await download(f.url, tmp, { sha1: f.hashes && f.hashes.sha1 }); return (await importPack(tmp, title, emit)).profile;
   }
-  return { search, categories, installProject, ensureFabricApi, listFiles, catalogFiles, toggle, removeFile, listContent, toggleContent, removeContent, addLocal, checkUpdates, applyUpdates, moduleList, setModule, importPack, installPackProject };
+  return { search, categories, installProject, ensureFabricApi, listFiles, catalogFiles, toggle, removeFile, listContent, toggleContent, removeContent, addLocal, checkUpdates, applyUpdates, moduleList, setModule, importPack, installPackProject, installPackUrl };
 };

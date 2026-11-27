@@ -24,15 +24,16 @@ function getDirectLicenses() {
   });
   return directLicenses;
 }
-const makeVersions = require('./versions'), makeWorlds = require('./worlds'), makeProfiles = require('./profiles'), makeModrinth = require('./modrinth'), makeGame = require('./game'), makeDiagnostics = require('./diagnostics'), makeMail = require('./mail'), makeNotifications = require('./notifications'), makeDiscordPresence = require('./discord-presence'), makeServers = require('./servers'), makeScreenshots = require('./screenshots');
-const OK_HOSTS = ['optifine.net', 'modrinth.com', 'minecraft.net', 'www.minecraft.net', 'privacy.microsoft.com'];
+const makeVersions = require('./versions'), makeWorlds = require('./worlds'), makeProfiles = require('./profiles'), makeModrinth = require('./modrinth'), makeGame = require('./game'), makeDiagnostics = require('./diagnostics'), makeMail = require('./mail'), makeNotifications = require('./notifications'), makeDiscordPresence = require('./discord-presence'), makeServers = require('./servers'), makeScreenshots = require('./screenshots'), makePromotions = require('./promotions');
+const OK_HOSTS = ['optifine.net', 'modrinth.com', 'minecraft.net', 'www.minecraft.net', 'privacy.microsoft.com', 'skinsrestorer.net'];
 
 module.exports = function createApp({ baseDir, platform, emit = () => {}, Client, catalog, totalMem, javaServiceFactory = makeJava, versionsServiceFactory = makeVersions, gameServiceFactory = makeGame, microsoftAuthFactory }) {
   const paths = makePaths(baseDir), log = makeLog(paths.logs, emit);
   const settings = makeSettings(paths, { totalMem }), java = javaServiceFactory({ paths, log }), accounts = makeAccounts({ paths, settings, platform, log, emit, microsoftAuthFactory });
   const versions = versionsServiceFactory({ paths, log }), worlds = makeWorlds({ paths, log }), profiles = makeProfiles({ paths, settings, versions, java, worlds, log });
-  const servers = makeServers({ paths, log }), screenshots = makeScreenshots({ paths, profiles, platform });
+  const servers = makeServers({ paths, log }), screenshots = makeScreenshots({ paths, profiles, platform }), promotions = makePromotions({ paths, platform, log });
   const mr = makeModrinth({ paths, profiles, versions, java, log, catalog }), game = gameServiceFactory({ paths, settings, accounts, profiles, versions, java, log, Client, modrinth: mr, worlds });
+  const eventPackJobs = new Map();
   profiles.setFabricApiInstaller((id, operationEmit) => mr.ensureFabricApi(id, operationEmit));
   const diagnostics = makeDiagnostics({ paths, settings, accounts, profiles, versions, java, game });
   const notifications = makeNotifications(paths, emit);
@@ -41,6 +42,7 @@ module.exports = function createApp({ baseDir, platform, emit = () => {}, Client
   // Wrap service emissions once so global activity notifications and presence
   // follow real launcher events without adding renderer polling loops.
   const closedGameMessage = data => {
+    if (data?.diagnosis?.code === 'MOD_REGISTRY_MISMATCH') return 'El servidor rechazó la conexión: esta instancia no tiene el mismo modpack o las mismas versiones de mods.';
     if (data?.safeModeFailed) return 'El inicio seguro también terminó con 0xC0000005. Compara con Vanilla y revisa el controlador gráfico en Registros.';
     if (data?.recoveryQueued && data.diagnosis?.resourceReload) {
       const packs = (data.diagnosis.resourcePacks || []).filter(x => !/^vanilla$/i.test(x));
@@ -53,7 +55,7 @@ module.exports = function createApp({ baseDir, platform, emit = () => {}, Client
   const notifyEvent = (ch, data) => {
     if (ch === 'play:running') { notifications.add({ title: 'Minecraft iniciado', body: 'La instancia seleccionada ya está en ejecución.', type: 'game', action: { view: 'home' } }); discord.setGame({ preparing: false }); }
     else if (ch === 'play:error') { notifications.add({ title: 'No se pudo iniciar Minecraft', body: data && data.message || 'Revisa los registros del launcher.', type: 'error', action: { view: 'home' } }); discord.setGame({ preparing: false }); }
-    else if (ch === 'play:closed') { notifications.add({ title: 'Minecraft se cerró', body: closedGameMessage(data), type: data && data.crashed ? 'error' : 'game', action: { view: 'home' } }); discord.setGame({ preparing: false }); }
+    else if (ch === 'play:closed') { notifications.add({ title: data?.diagnosis?.code === 'MOD_REGISTRY_MISMATCH' ? 'Modpack incompatible con el servidor' : 'Minecraft se cerró', body: closedGameMessage(data), type: data && (data.crashed || data.diagnosis?.code === 'MOD_REGISTRY_MISMATCH') ? 'error' : 'game', action: { view: 'home' } }); discord.setGame({ preparing: false }); }
     else if (ch === 'progress' || ch === 'task') discord.setGame({ preparing: true });
     emit(ch, data);
   };
@@ -148,10 +150,35 @@ module.exports = function createApp({ baseDir, platform, emit = () => {}, Client
   on('mr:install', a => withPresence(async () => { const files = await mr.installProject(a, operationEmit); const label = a.type === 'resourcepack' ? 'Paquete de recursos instalado' : a.type === 'shader' ? 'Shader instalado' : 'Mods instalados'; notifications.add({ title: label, body: files.length + ' archivo(s) agregado(s) al perfil.', type: 'download', action: { view: 'modules' } }); return files.length; }));
   on('mr:pack', ({ id, title }) => withPresence(async () => { const result = await mr.installPackProject(id, title, operationEmit); notifications.add({ title: 'Modpack instalado', body: title || 'El perfil del modpack está preparado.', type: 'download', action: { view: 'profiles' } }); return result; }));
   on('server:list', () => servers.list());
+  on('server:prepare', ({ serverId }) => withPresence(async () => {
+    if (serverId !== 'featured-sarexsafio-1') throw new Error('La instalación automática solo está configurada para Sarexsafio 1.');
+    if (game.isPlaying()) throw new Error('Cierra Minecraft antes de preparar el pack de Sarexsafio.');
+    const descriptor = servers.eventPack(serverId);
+    if (!descriptor) throw new Error('El pack automático de Sarexsafio aún no está disponible.');
+    const existing = profiles.list().find(profile => profile.eventServerId === serverId && profile.eventPackVersion === descriptor.version && profile.eventPackSha256 === descriptor.sha256);
+    if (existing) {
+      settings.set({ activeProfile: existing.id });
+      operationEmit('task', { label: 'El pack de Sarexsafio ya está instalado; preparando el juego…' });
+      return { profileId: existing.id, reused: true, version: descriptor.version };
+    }
+    const key = `${serverId}:${descriptor.version}:${descriptor.sha256}`;
+    if (eventPackJobs.has(key)) return eventPackJobs.get(key);
+    const job = (async () => {
+      const result = await mr.installPackUrl({ ...descriptor, serverId }, operationEmit);
+      settings.set({ activeProfile: result.profile.id });
+      notifications.add({ title: 'Sarexsafio listo', body: 'El modpack del evento se instaló y Ruby lo dejó seleccionado.', type: 'download', action: { view: 'home' } });
+      return { profileId: result.profile.id, reused: false, version: descriptor.version, importSummary: result.importSummary };
+    })();
+    eventPackJobs.set(key, job);
+    try { return await job; }
+    finally { if (eventPackJobs.get(key) === job) eventPackJobs.delete(key); }
+  }));
   on('server:add', args => servers.add(args));
   on('server:remove', ({ id }) => servers.remove(id));
   on('server:ping', ({ id }) => servers.ping(id));
   on('server:refresh', () => servers.refresh());
+  on('ads:list', () => promotions.list());
+  on('ads:open', ({ id }) => promotions.open(id));
   on('screenshot:list', () => screenshots.list());
   on('screenshot:remove', ({ id }) => screenshots.remove(id));
   on('screenshot:reveal', ({ id }) => screenshots.reveal(id));
@@ -218,7 +245,7 @@ module.exports = function createApp({ baseDir, platform, emit = () => {}, Client
   async function invoke(ch, arg) {
     if (!H[ch]) return { ok: false, error: 'Acción desconocida: ' + ch };
     try { return { ok: true, data: await H[ch](arg || {}) }; }
-    catch (e) { log.error(`${ch}: ${e.stack || e.message}`); if (['java:install', 'profile:loader', 'mr:install', 'mr:pack', 'pack:import'].includes(ch)) notifications.add({ title: 'No se pudo completar la operación', body: e.message, type: 'error', action: { view: ch === 'java:install' ? 'settings' : 'modules' } }); return { ok: false, error: e.message, code: e.code, log: e.log || null, diagnosis: e.diagnosis || null }; }
+    catch (e) { log.error(`${ch}: ${e.stack || e.message}`); if (['java:install', 'profile:loader', 'mr:install', 'mr:pack', 'pack:import', 'server:prepare'].includes(ch)) notifications.add({ title: 'No se pudo completar la operación', body: e.message, type: 'error', action: { view: ch === 'java:install' ? 'settings' : ch === 'server:prepare' ? 'home' : 'modules' } }); return { ok: false, error: e.message, code: e.code, log: e.log || null, diagnosis: e.diagnosis || null }; }
   }
-  return { invoke, channels: Object.keys(H), services: { paths, log, settings, java, accounts, versions, profiles, worlds, mr, servers, screenshots, game, diagnostics, mail, notifications, discord, shutdown: () => { mail.stopPolling(); discord.stop(); } } };
+  return { invoke, channels: Object.keys(H), services: { paths, log, settings, java, accounts, versions, profiles, worlds, mr, servers, screenshots, promotions, game, diagnostics, mail, notifications, discord, shutdown: () => { mail.stopPolling(); discord.stop(); } } };
 };

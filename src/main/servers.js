@@ -10,6 +10,19 @@ const BUILT_INS = [
   { id: 'featured-sarexsafio-1', name: 'Sarexsafio 1', address: 'ads2.infection.fun', category: 'Comunidad', description: 'Servidor de Minecraft Sarexsafio 1.', banner: 'sarexsafio-1' },
   { id: 'featured-wynncraft', name: 'Wynncraft', address: 'play.wynncraft.com', category: 'RPG', description: 'Aventura MMORPG con clases, misiones y mazmorras.', banner: 'wynn', official: 'wynncraft.com' }
 ];
+const EVENT_PACKS = {
+  'featured-sarexsafio-1': {
+    version: 'SAREXSAFIO4-XTL-1.21.1-v9',
+    filename: 'Sarexsafio4-XTL-1.21.1-v9-menu-sarex.mrpack',
+    title: 'Sarexsafio 4 · Pack oficial del evento',
+    url: 'https://github.com/cesardvizbbxote3231-del/ruby-client/releases/download/sarexsafio-v9/Sarexsafio4-XTL-1.21.1-v9-menu-sarex.mrpack',
+    sha256: 'c801524f440f2c748818801509f1feb87fa8316e400858e73211f45653f9f417',
+    size: 832913237,
+    minecraft: '1.21.1',
+    loader: 'fabric',
+    loaderVersion: '0.20.1'
+  }
+};
 const V = n => { let x = n >>> 0, out = []; while (x & 0xffffff80) { out.push((x & 0x7f) | 0x80); x >>>= 7; } out.push(x); return Buffer.from(out); };
 function readV(buf, at = 0) { let n = 0, shift = 0; for (let i = at; i < Math.min(buf.length, at + 5); i++) { const b = buf[i]; n |= (b & 0x7f) << shift; if (!(b & 0x80)) return { value: n >>> 0, next: i + 1 }; shift += 7; } return null; }
 function frame(data) { return Buffer.concat([V(data.length), data]); }
@@ -72,5 +85,6 @@ module.exports = function makeServers({ paths, log = { warn: () => {} } }) {
   }
   async function refresh() { const all = list(); let i = 0; await Promise.all(Array.from({ length: Math.min(4, all.length) }, async () => { while (i < all.length) { const s = all[i++]; try { await pingOne(s.id); } catch (e) { log.warn('Ping de servidor falló: ' + e.message); } } })); return list(); }
   function forJoin(id) { const s = get(id), a = parseAddress(s.address); return { id: s.id, name: s.name, host: a.host, port: a.port, address: a.display }; }
-  return { list, get, add, remove, setBanner, ping: pingOne, refresh, forJoin, builtIns: BUILT_INS.map(s => ({ ...s })) };
+  const eventPack = id => EVENT_PACKS[String(id)] ? { ...EVENT_PACKS[String(id)] } : null;
+  return { list, get, add, remove, setBanner, ping: pingOne, refresh, forJoin, eventPack, builtIns: BUILT_INS.map(s => ({ ...s })) };
 };

@@ -489,7 +489,10 @@ module.exports = function makeAccounts({ paths, settings, platform, log = { warn
   function clearSkin(id) { const d = read(), a = d.list.find(x => x.id === id); if (!a) return false; a.skinFile = null; write(d); return true; }
   async function authorization(id) {
     const a = get(id); if (!a) throw new Error('El perfil activo ya no existe.');
-    if (a.type === 'offline') return { access_token: '', client_token: '', uuid: a.id, name: a.name, user_properties: '{}', meta: { type: 'offline' }, demo: false };
+    // Match MCLC's offline authenticator: use the deterministic offline UUID
+    // as both placeholder tokens. Empty values can break mods that inspect
+    // launch auth fields, despite offline-mode servers accepting the player.
+    if (a.type === 'offline') return { access_token: a.id, client_token: a.id, uuid: a.id, name: a.name, user_properties: '{}', meta: { type: 'offline' }, demo: false };
     // Refresh each account with the client ID that issued its refresh token.
     // Existing installations without this marker used MSMC's legacy ID.
     const xbox = await microsoftAuthFactory(a.authClientId || LEGACY_MINECRAFT_CLIENT_ID).refresh(tokenFor(a)), mc = await getMinecraftWithRetry(xbox);

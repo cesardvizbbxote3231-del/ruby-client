@@ -16,13 +16,24 @@ module.exports = function makeDiagnostics({ paths, settings, accounts, profiles,
     const session = game.readLogTail(1800), instanceLine = session.lines.find(line => /^ID de instancia:\s*/i.test(line));
     const failedProfileId = instanceLine && instanceLine.replace(/^ID de instancia:\s*/i, '').trim();
     const failedProfile = profileList.find(p => p.id === failedProfileId) || profile;
+    const sodiumAmdNotice = session.lines.some(line => /AMD_GAME_OPTIMIZATION_BROKEN/i.test(line));
+    if (sodiumAmdNotice) {
+      const amdWorkaroundStarted = session.lines.some(line => /Modifying process environment to apply workarounds for the AMD graphics driver/i.test(line));
+      const amdWorkaroundFailed = session.lines.some(line => /Failed to modify the process environment|workarounds for the AMD Graphics Driver did not apply correctly|may run into unexplained graphical issues/i.test(line));
+      const graphicsLine = [...session.lines].reverse().find(line => /Found graphics adapter:|OpenGL Renderer:|OpenGL Version:/i.test(line));
+      const detail = amdWorkaroundFailed
+        ? 'El registro confirma que Sodium no pudo completar su protección AMD. No se debe desactivar: puede evitar que el terreno deje de renderizarse. Actualiza Sodium a una versión compatible con esta instancia y revisa overlays o herramientas que reescriban la línea de comandos.'
+        : `Sodium activó su protección de compatibilidad AMD${amdWorkaroundStarted ? ' durante la creación de la ventana OpenGL' : ''}. Evita un fallo conocido de glMapBufferRange en ciertos controladores; este aviso por sí solo no significa que tu driver esté desactualizado ni prueba una caída de FPS.${graphicsLine ? '\n' + graphicsLine.trim() : ''}`;
+      add(amdWorkaroundFailed ? 'error' : 'ok', amdWorkaroundFailed ? 'Sodium no pudo aplicar la protección AMD' : 'Protección AMD de Sodium activa', detail, null, { profileId: failedProfile.id, logFile: session.file });
+    }
     const exitLine = [...session.lines].reverse().find(line => /Proceso de Minecraft cerrado.*c[oó]digo:\s*-?\d+/i.test(line));
     const exitMatch = exitLine && /c[oó]digo:\s*(-?\d+)/i.exec(exitLine);
     const crash = game.stats().lastDiagnosis || (exitMatch ? analyzeCrash(Number(exitMatch[1]), session.lines, process.platform) : null);
     if (crash) {
       const detail = [crash.summary, ...crash.causes, crash.graphics ? 'Gráficos detectados: ' + crash.graphics : '', 'Perfil del registro: ' + failedProfile.name + ' (' + failedProfile.mc + ').'].filter(Boolean).join('\n');
-      const action = crash.resourceReload ? 'repair-resources' : null;
-      add('error', crash.title, detail, action, { profileId: failedProfile.id, logFile: session.file, code: crash.code });
+      const registryMismatch = crash.code === 'MOD_REGISTRY_MISMATCH';
+      const action = crash.resourceReload ? 'repair-resources' : registryMismatch ? 'modules' : null;
+      add(registryMismatch ? 'warn' : 'error', crash.title, detail, action, { profileId: failedProfile.id, logFile: session.file, code: crash.code });
     }
     if (profile.custom && !fs.existsSync(path.join(paths.root, 'versions', profile.custom, profile.custom + '.json'))) add('error', 'Cargador no instalado', 'Falta el JSON de ' + profile.loader + ' para esta versión.', 'modules', { profileId: profile.id });
     let required = null;

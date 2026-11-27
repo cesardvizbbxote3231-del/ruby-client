@@ -1,7 +1,7 @@
 {
   "name": "xtl-client",
   "productName": "Ruby Client",
-  "version": "1.0.65",
+  "version": "1.0.66",
   "description": "Ruby Client - Launcher de Minecraft Java con cuentas locales, perfiles, mods y modpacks",
   "author": "Ruby Client",
   "license": "UNLICENSED",
@@ -18,7 +18,8 @@
     "archiver": "^5.3.2",
     "electron-updater": "^6.3.0",
     "minecraft-launcher-core": "^3.18.0",
-    "msmc": "^5.0.5"
+    "msmc": "^5.0.5",
+    "yauzl": "^2.10.0"
   },
   "devDependencies": {
     "electron": "^31.0.0",

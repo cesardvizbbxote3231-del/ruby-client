@@ -164,15 +164,53 @@ function repairFlashbackEncoderConfig(gameDir, gameLog, log) {
     return null;
   }
 }
-function isFullscreenPreference(gameDir) {
+function readGameVideoPreferences(gameDir) {
   try {
     const file = path.join(gameDir, 'options.txt'), stat = fs.lstatSync(file);
-    if (!stat.isFile() || stat.isSymbolicLink()) return false;
-    const lines = fs.readFileSync(file, 'utf8').split(/\r?\n/);
-    let value = null;
-    for (const line of lines) if (line.startsWith('fullscreen:')) value = line.slice('fullscreen:'.length).trim().toLowerCase();
-    return value === 'true';
-  } catch { return false; }
+    if (!stat.isFile() || stat.isSymbolicLink()) return { maxFps: null, vsync: null, fullscreen: false };
+    const values = Object.create(null);
+    for (const line of fs.readFileSync(file, 'utf8').split(/\r?\n/)) {
+      const match = /^(maxFps|enableVsync|fullscreen):\s*(.*?)\s*$/i.exec(line);
+      if (match) values[match[1].toLowerCase()] = match[2].toLowerCase();
+    }
+    const cap = Number(values.maxfps);
+    return {
+      maxFps: Number.isFinite(cap) && cap > 0 ? cap : values.maxfps === '0' ? 0 : null,
+      vsync: values.enablevsync === 'true' ? true : values.enablevsync === 'false' ? false : null,
+      fullscreen: values.fullscreen === 'true'
+    };
+  } catch { return { maxFps: null, vsync: null, fullscreen: false }; }
+}
+function inspectRenderMods(modsDir) {
+  let names = [];
+  try {
+    const stat = fs.lstatSync(modsDir);
+    if (!stat.isDirectory() || stat.isSymbolicLink()) return { renderers: [], conflict: null };
+    names = fs.readdirSync(modsDir).filter(name => /\.jar$/i.test(name));
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw new Error('No se pudo comprobar la compatibilidad de los mods gráficos: ' + error.message);
+  }
+  const patterns = {
+    sodium: /^sodium-(?:(?:fabric|neoforge|forge)-)?(?:mc)?\d/i,
+    iris: /^iris-(?:(?:fabric|neoforge|forge)-)?(?:mc)?\d/i,
+    embeddium: /^embeddium-(?:(?:fabric|neoforge|forge)-)?(?:mc)?\d/i,
+    rubidium: /^rubidium-(?:(?:fabric|neoforge|forge)-)?(?:mc)?\d/i,
+    oculus: /^oculus-(?:(?:fabric|neoforge|forge)-)?(?:mc)?\d/i,
+    optifine: /^optifine[_-](?:mc)?\d/i
+  };
+  const found = Object.fromEntries(Object.entries(patterns).map(([family, pattern]) => [family, names.filter(name => pattern.test(name))]));
+  const conflicts = [];
+  const addPair = (left, right) => {
+    for (const a of found[left]) for (const b of found[right]) conflicts.push(`${a} + ${b}`);
+  };
+  for (const family of Object.keys(found)) if (found[family].length > 1) {
+    for (let i = 1; i < found[family].length; i++) conflicts.push(`${found[family][0]} + ${found[family][i]}`);
+  }
+  addPair('sodium', 'embeddium'); addPair('sodium', 'rubidium'); addPair('sodium', 'oculus');
+  addPair('embeddium', 'rubidium'); addPair('iris', 'oculus');
+  for (const family of ['sodium', 'iris', 'embeddium', 'rubidium', 'oculus']) addPair('optifine', family);
+  const renderers = Object.entries(found).filter(([, files]) => files.length).map(([family]) => family);
+  return { renderers, conflict: conflicts.length ? [...new Set(conflicts)] : null };
 }
 function createVerifiedFileCache(root, cacheDir, log) {
   const rootPath = path.resolve(root), file = path.join(cacheDir, 'ruby-verified-files-v1.json'), records = new Map();
@@ -598,6 +636,8 @@ module.exports = function makeGame({ paths, settings, accounts, profiles, versio
         })
       ]);
       appendGameLog(`Tiempo de sesión y metadatos de versión: ${clockMs() - stageStartedAt} ms.\n`);
+      const renderModCheck = inspectRenderMods(path.join(profiles.dir(p.id), 'mods'));
+      if (renderModCheck.conflict) throw new Error('No se inició Minecraft porque hay mods de renderizado incompatibles en esta instancia:\n' + renderModCheck.conflict.map(pair => '• ' + pair).join('\n') + '\nQuita o desactiva una de las opciones en Mods y vuelve a iniciar. Ruby no modificó tus archivos.');
       // World safety checks/backups and Java resolution do not depend on each
       // other. Start both together so a large saves folder does not add its
       // entire scan/backup time in front of Java discovery or runtime install.
@@ -622,25 +662,45 @@ module.exports = function makeGame({ paths, settings, accounts, profiles, versio
       step('files', 'Descargando archivos del juego…');
       stageStartedAt = clockMs();
       const gameDir = profiles.ensureGameFolders(p.id, p.shareSaves), resW = p.resW || S.resW, resH = p.resH || S.resH;
+      if (p.loader === 'fabric' && !p.modpack && typeof modrinth?.ensureFabricApi === 'function') {
+        const modsDir = path.join(gameDir, 'mods');
+        let hasFabricApi = false;
+        try { hasFabricApi = fs.readdirSync(modsDir).some(name => /^fabric-api-[\w.+-]+\.jar$/i.test(name)); }
+        catch (error) { if (error.code !== 'ENOENT') log.warn('No se pudo comprobar Fabric API: ' + error.message); }
+        if (!hasFabricApi) {
+          emit('play:step', { step: 'files', label: 'Comprobando Fabric API…' });
+          try {
+            const files = await modrinth.ensureFabricApi(p.id, (type, data) => {
+              if (type === 'task' && data?.label) emit('play:step', { step: 'files', label: data.label });
+            });
+            appendGameLog(`Fabric API verificada para la instancia: ${files.join(', ') || 'ya registrada en el perfil'}.\n`);
+          } catch (error) {
+            const note = 'No se pudo reparar Fabric API automáticamente; Ruby continuará el inicio y los mods que la necesiten podrían no cargar: ' + error.message;
+            log.warn(note); appendGameLog(note + '\n');
+          }
+        }
+      }
       const chunkTuning = profiles.applyChunkOptimization(p.id, p.optimizeChunks !== false, p.mc);
       if (chunkTuning?.changed) appendGameLog(`Optimización de chunks: distancia de renderizado ${chunkTuning.enabled ? '8' : 'restaurada'}${chunkTuning.simulationDistance ? ' · simulación 6' : ''}; valores previos respaldados en .ruby-chunk-options.json.\n`);
-      repairFlashbackEncoderConfig(gameDir, gameLog, log);
-      setWindowsDisplayPreferences(gameDir, gameLog, log);
-      const fullscreenMode = isFullscreenPreference(gameDir), useWindowResolution = !!(resW && resH && !fullscreenMode);
-      const offlineSkin = await prepareOfflineSkin(p.id, p, selected, gameDir, emit);
-      if (selected.type !== 'offline') {
-        const modsDir = path.join(gameDir, 'mods');
-        try { if (fs.readdirSync(modsDir).some(name => /^customskinloader.*\.jar$/i.test(name))) configureSkinLoader(gameDir, false); } catch (error) { if (error.code !== 'ENOENT') log.warn('No se pudo restaurar la prioridad de skins online: ' + error.message); }
-      }
       if (recovery && !recoveryState.resourcesPrepared) {
         recoveryResources = applyRecoveryOptions(p.id, gameLog);
         recoveryState.resourcesPrepared = true;
         try { fs.writeFileSync(recoveryFile, JSON.stringify(recoveryState, null, 2)); }
         catch (e) { log.warn('No se pudo guardar el estado del inicio seguro: ' + e.message); }
       }
+      repairFlashbackEncoderConfig(gameDir, gameLog, log);
+      setWindowsDisplayPreferences(gameDir, gameLog, log);
+      const initialVideoPreferences = readGameVideoPreferences(gameDir);
+      const fullscreenMode = initialVideoPreferences.fullscreen, useWindowResolution = !!(resW && resH && !fullscreenMode);
+      const offlineSkin = await prepareOfflineSkin(p.id, p, selected, gameDir, emit);
+      if (selected.type !== 'offline') {
+        const modsDir = path.join(gameDir, 'mods');
+        try { if (fs.readdirSync(modsDir).some(name => /^customskinloader.*\.jar$/i.test(name))) configureSkinLoader(gameDir, false); } catch (error) { if (error.code !== 'ENOENT') log.warn('No se pudo restaurar la prioridad de skins online: ' + error.message); }
+      }
       const countEntries = (folder, filter) => { try { return fs.readdirSync(path.join(gameDir, folder), { withFileTypes: true }).filter(entry => (entry.isFile() || entry.isDirectory()) && filter(entry)).length; } catch { return 0; } };
       const profileInventory = {
         mods: countEntries('mods', entry => /\.jar$/i.test(entry.name)),
+        renderers: renderModCheck.renderers,
         resourcepacks: countEntries('resourcepacks', entry => entry.isDirectory() || /\.(?:zip|mcpack)$/i.test(entry.name)),
         shaderpacks: countEntries('shaderpacks', entry => entry.isDirectory() || /\.(?:zip|jar)$/i.test(entry.name))
       };
@@ -651,6 +711,8 @@ module.exports = function makeGame({ paths, settings, accounts, profiles, versio
       const ram = Number(p.ram) || (automaticRam ? Math.min(S.maxRam, packRam, systemBudget) : S.ramMb);
       const initialHeap = Math.min(ram, profileInventory.mods >= 30 ? 1536 : profileInventory.mods >= 12 ? 1280 : 1024);
       fs.appendFileSync(gameLog, 'Contenido activo del perfil: ' + JSON.stringify(profileInventory) + '\n');
+      appendGameLog(`Ajustes de vídeo: límite ${initialVideoPreferences.maxFps === null ? 'predeterminado' : initialVideoPreferences.maxFps === 0 ? 'ilimitado' : initialVideoPreferences.maxFps + ' FPS'} · VSync ${initialVideoPreferences.vsync === null ? 'predeterminado' : initialVideoPreferences.vsync ? 'activo' : 'desactivado'} · pantalla completa ${initialVideoPreferences.fullscreen ? 'activa' : 'desactivada'}.\n`);
+      if (renderModCheck.renderers.length) appendGameLog('Renderizadores detectados: ' + renderModCheck.renderers.join(', ') + '.\n');
       const nativeDir = prepareNativeDirectory(p.id, p.custom || p.mc); metrics.nativeDir = nativeDir;
       const requestedJvmArgs = [
         ...(S.jvmPreset ? JVM_PRESET : []),
@@ -710,6 +772,7 @@ module.exports = function makeGame({ paths, settings, accounts, profiles, versio
       ].join('\n');
       appendGameLog(sessionHeader);
       let mclcLaunchFailure = '';
+      const amdSodiumSignals = { detected: false, workaroundStarted: false, workaroundFailed: false, adapter: '' };
       client.on('progress', e => {
         pendingProgress = { label: e.type, cur: e.task, total: e.total };
         if (!progressTimer) progressTimer = setTimeout(flushProgress, 100);
@@ -756,6 +819,10 @@ module.exports = function makeGame({ paths, settings, accounts, profiles, versio
         };
         client.on('data', line => {
           const l = redact(String(line).trimEnd());
+          if (/AMD_GAME_OPTIMIZATION_BROKEN/i.test(l)) amdSodiumSignals.detected = true;
+          if (/Modifying process environment to apply workarounds for the AMD graphics driver/i.test(l)) amdSodiumSignals.workaroundStarted = true;
+          if (/Failed to modify the process environment|workarounds for the AMD Graphics Driver did not apply correctly|may run into unexplained graphical issues/i.test(l)) amdSodiumSignals.workaroundFailed = true;
+          if (/Found graphics adapter:|OpenGL Renderer:|OpenGL Version:/i.test(l) && /AMD|ATI/i.test(l)) amdSodiumSignals.adapter = l;
           appendGameLog(l + '\n'); queueGameLine(l);
           if (/Loading Minecraft .* with Fabric Loader/i.test(l)) recordStartupMilestone('fabric', 'Fabric Loader');
           if (/Reloading ResourceManager:/i.test(l)) recordStartupMilestone('resources', 'recarga de recursos');
@@ -859,7 +926,20 @@ module.exports = function makeGame({ paths, settings, accounts, profiles, versio
           proc.on && proc.on('error', e => fail(new Error('No se pudo ejecutar Java: ' + e.message + '\nRegistro: ' + gameLog)));
         }).catch(error => { removeNativeDirectory(nativeDir); metrics.nativeDir = null; fail(error); });
       });
-      profiles.touch(p.id, p.mc); versions.markInstalled(p.mc); flushGameLines(); flushProgress(); emit('play:running', { profile: p.id, safeMode: recovery, recoveryResources, recoveryQuickPlaySkipped, offlineSkin }); log.info('Minecraft en ejecución'); return { ok: true, log: gameLog };
+      const graphicsCompatibility = amdSodiumSignals.detected ? {
+        status: amdSodiumSignals.workaroundFailed ? 'failed' : amdSodiumSignals.workaroundStarted ? 'protected' : 'unconfirmed',
+        message: amdSodiumSignals.workaroundFailed
+          ? 'Sodium detectó AMD, pero no pudo aplicar su protección gráfica. No desactives la protección; revisa la versión de Sodium y overlays que interfieran con OpenGL.'
+          : amdSodiumSignals.workaroundStarted
+            ? 'Sodium ejecutó su protección de compatibilidad AMD. El aviso no significa que el controlador esté desactualizado ni que sea la causa de una caída de FPS.'
+            : 'Sodium detectó AMD, pero el registro no confirma que su protección se ejecutara.',
+        adapter: amdSodiumSignals.adapter || null
+      } : null;
+      if (graphicsCompatibility) {
+        const line = 'Ruby GPU: ' + graphicsCompatibility.message + (graphicsCompatibility.adapter ? ' · ' + graphicsCompatibility.adapter : '');
+        appendGameLog(line + '\n'); queueGameLine(line);
+      }
+      profiles.touch(p.id, p.mc); versions.markInstalled(p.mc); flushGameLines(); flushProgress(); emit('play:running', { profile: p.id, safeMode: recovery, recoveryResources, recoveryQuickPlaySkipped, offlineSkin, graphicsCompatibility }); log.info('Minecraft en ejecución'); return { ok: true, log: gameLog };
     } catch (e) { flushGameLines(); flushProgress(); await closeGameLog(); if (worlds) worlds.release(profileId); if (runningProfileId === profileId) { runningProfileId = null; runningProc = null; } playing = false; metrics.pid = null; metrics.gameStartedAt = null; metrics.lastError = e.message; if (metrics.nativeDir) { removeNativeDirectory(metrics.nativeDir); metrics.nativeDir = null; } if (gameLog) try { fs.appendFileSync(gameLog, '\nERROR DE INICIO\n' + (e.stack || e.message) + '\n'); } catch {} e.log = gameLog; log.error('JUGAR falló: ' + e.message); emit('play:error', { message: e.message, code: e.code, log: gameLog, diagnosis: e.diagnosis || null }); throw e; }
   }
   function waitForProcessExit(proc, timeoutMs) {

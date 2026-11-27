@@ -3,7 +3,7 @@ const LOADERS = ['vanilla', 'fabric', 'quilt', 'forge', 'neoforge'];
 module.exports = function makeProfiles({ paths, settings, versions, java, worlds, log }) {
   let installFabricApi = null;
   const dir = id => paths.profileDir(id), mfile = id => path.join(dir(id), 'profile.json'), modCountCache = new Map();
-  const read = id => { const f = mfile(id); try { const p = JSON.parse(fs.readFileSync(f, 'utf8')); delete p.icon; if (typeof p.shareSaves !== 'boolean') p.shareSaves = true; p.modpack = p.modpack === true; p.worldsModeExplicit = p.worldsModeExplicit === true; if (typeof p.optimizeChunks !== 'boolean') p.optimizeChunks = true; if (typeof p.lastLaunchedMc !== 'string') p.lastLaunchedMc = null; return p; } catch { throw new Error('Perfil no encontrado'); } };
+  const read = id => { const f = mfile(id); try { const p = JSON.parse(fs.readFileSync(f, 'utf8')); delete p.icon; if (typeof p.shareSaves !== 'boolean') p.shareSaves = true; p.modpack = p.modpack === true; p.worldsModeExplicit = p.worldsModeExplicit === true; if (typeof p.optimizeChunks !== 'boolean') p.optimizeChunks = false; if (typeof p.lastLaunchedMc !== 'string') p.lastLaunchedMc = null; return p; } catch { throw new Error('Perfil no encontrado'); } };
   const write = p => fs.writeFileSync(mfile(p.id), JSON.stringify(p, null, 1));
   const mods = id => {
     const folder = path.join(dir(id), 'mods');
@@ -113,7 +113,7 @@ module.exports = function makeProfiles({ paths, settings, versions, java, worlds
         fs.renameSync(source, destination); moved.push({ name, source, destination }); fs.mkdirSync(source);
       }
       const safe = { resourcePacks: '["vanilla"]', incompatibleResourcePacks: '[]', shaderPack: 'OFF' };
-      if (safeGraphics) Object.assign(safe, { fullscreen: 'false', exclusiveFullscreen: 'false', maxFps: '260', enableVsync: 'false', renderDistance: '8', simulationDistance: '5', mipmapLevels: '0', clouds: 'off', graphics: 'fast' });
+      if (safeGraphics) Object.assign(safe, { fullscreen: 'false', exclusiveFullscreen: 'false', maxFps: '240', enableVsync: 'false', renderDistance: '8', simulationDistance: '5', mipmapLevels: '0', clouds: 'off', graphics: 'fast' });
       for (const [key, value] of Object.entries(safe)) {
         const i = lines.findIndex(line => line.startsWith(key + ':'));
         if (i < 0) lines.push(key + ':' + value); else lines[i] = key + ':' + value;
@@ -147,8 +147,23 @@ module.exports = function makeProfiles({ paths, settings, versions, java, worlds
     if (typeof o.modpack === 'boolean') p.modpack = o.modpack;
     if (typeof o.optimizeChunks === 'boolean') p.optimizeChunks = o.optimizeChunks;
     if (typeof o.worldsModeExplicit === 'boolean') p.worldsModeExplicit = o.worldsModeExplicit;
+    const eventServerId = o.eventServerId ?? p.eventServerId;
+    if (eventServerId != null) {
+      if (!/^featured-[a-z0-9-]{3,48}$/.test(String(eventServerId))) bad('Servidor del perfil de evento no válido');
+      p.eventServerId = String(eventServerId);
+    }
+    const eventPackVersion = o.eventPackVersion ?? p.eventPackVersion;
+    if (eventPackVersion != null) {
+      if (!/^[A-Za-z0-9._-]{1,80}$/.test(String(eventPackVersion))) bad('Versión del pack de evento no válida');
+      p.eventPackVersion = String(eventPackVersion);
+    }
+    const eventPackSha256 = o.eventPackSha256 ?? p.eventPackSha256;
+    if (eventPackSha256 != null) {
+      if (!/^[a-f\d]{64}$/i.test(String(eventPackSha256))) bad('Hash del pack de evento no válido');
+      p.eventPackSha256 = String(eventPackSha256).toLowerCase();
+    }
     if (typeof p.shareSaves !== 'boolean') p.shareSaves = true;
-    if (typeof p.optimizeChunks !== 'boolean') p.optimizeChunks = true;
+    if (typeof p.optimizeChunks !== 'boolean') p.optimizeChunks = false;
     if (typeof p.lastLaunchedMc !== 'string') p.lastLaunchedMc = null;
     delete p.icon;
     return p;
@@ -160,8 +175,8 @@ module.exports = function makeProfiles({ paths, settings, versions, java, worlds
     const loader = o.loader || 'vanilla'; if (!LOADERS.includes(loader)) bad('Cargador no válido');
     if (!(await versions.has(o.mc))) bad('Versión de Minecraft no válida: ' + o.mc);
     const entry = await versions.entry(o.mc), id = 'p_' + crypto.randomBytes(4).toString('hex'), d = dir(id);
-    const base = clean({ name: o.name || 'Mi perfil', ram: o.ram || 0, java: o.java || 'auto', resW: o.resW || 0, resH: o.resH || 0, jvm: o.jvm || '' },
-      { id, mc: o.mc, vtype: entry.type, loader, loaderVersion: null, custom: null, created: Date.now(), lastPlayed: 0, shareSaves: o.shareSaves !== false, modpack: o.modpack === true, optimizeChunks: o.optimizeChunks !== false, worldsModeExplicit: o.worldsModeExplicit === true || o.shareSaves === false, lastLaunchedMc: null });
+    const base = clean({ name: o.name || 'Mi perfil', ram: o.ram || 0, java: o.java || 'auto', resW: o.resW || 0, resH: o.resH || 0, jvm: o.jvm || '', eventServerId: o.eventServerId, eventPackVersion: o.eventPackVersion, eventPackSha256: o.eventPackSha256 },
+      { id, mc: o.mc, vtype: entry.type, loader, loaderVersion: null, custom: null, created: Date.now(), lastPlayed: 0, shareSaves: o.shareSaves !== false, modpack: o.modpack === true, optimizeChunks: o.optimizeChunks === true, worldsModeExplicit: o.worldsModeExplicit === true || o.shareSaves === false, lastLaunchedMc: null });
     ensureGameFolders(id, base.shareSaves);
     let fabricApi = null;
     try {

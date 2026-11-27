@@ -188,7 +188,8 @@
     { id: 'featured-wynncraft', name: 'Wynncraft', address: 'play.wynncraft.com', category: 'RPG', description: 'Aventura MMORPG con clases, misiones y mazmorras.', banner: 'wynn' }
   ];
   const bannerFile = { hypixel: 'hypixel.png', 'sarexsafio-1': 'sarexsafio-1.png', wynn: 'wynn.jpg' };
-  let pingRequest = null;
+  let pingRequest = null, promotionRequest = null;
+  S.promotions = S.promotions || [];
 
   const serverTile = (s, i) => {
     const online = !!(s.status && s.status.online);
@@ -202,6 +203,32 @@
         '<span class="home-server-status ' + (online ? 'is-online' : '') + '"><i></i>' + esc(statusText) + '</span></div>' +
         '<div class="home-server-actions"><button class="btn primary s" data-act="joinServer" data-id="' + esc(s.id) + '">▶ Entrar</button></div>' +
       '</div></article>';
+  };
+  const paintHomePromotions = () => {
+    const host = $('#home-promotion-grid');
+    if (!host) return;
+    const campaigns = (Array.isArray(S.promotions) ? S.promotions : []).slice(0, 2);
+    host.hidden = campaigns.length === 0;
+    host.innerHTML = campaigns.map((campaign, index) => '<article class="home-sponsored-card" style="--card-i:' + index + '">' +
+      (campaign.imageUrl ? '<img class="home-sponsored-art" src="' + esc(campaign.imageUrl) + '" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">' : '<div class="home-sponsored-art home-sponsored-art-empty" aria-hidden="true">✦</div>') +
+      '<div class="home-sponsored-copy"><span class="home-sponsored-label">ANUNCIO · PATROCINADO</span><b>' + esc(campaign.title) + '</b><p>' + esc(campaign.description) + '</p><small>Patrocinado por ' + esc(campaign.sponsor) + '</small></div>' +
+      '<button class="btn g s home-sponsored-cta" data-act="openSponsoredAd" data-id="' + esc(campaign.id) + '">' + esc(campaign.cta || 'Ver promoción') + ' ↗</button></article>').join('');
+  };
+  const loadHomePromotions = () => {
+    if (promotionRequest) return promotionRequest;
+    promotionRequest = call('ads:list').then(rows => {
+      S.promotions = Array.isArray(rows) ? rows : [];
+      paintHomePromotions();
+      return S.promotions;
+    }).catch(() => { S.promotions = []; paintHomePromotions(); return []; }).finally(() => { promotionRequest = null; });
+    return promotionRequest;
+  };
+  X.paintHomePromotions = paintHomePromotions;
+  acts.openSponsoredAd = async button => {
+    button.disabled = true;
+    try { await call('ads:open', { id: button.dataset.id }); }
+    catch (error) { toast(msg(error), 'warn', 7000); }
+    finally { button.disabled = false; }
   };
   const paintFeatured = () => {
     const grid = $('#home-featured-grid');
@@ -255,10 +282,11 @@
         '</div><div class="home-launch-caption"><button class="home-mods-link" data-act="nav" data-v="modules" aria-label="Gestionar mods">' + Number(profile?.mods || 0) + ' mods</button><span aria-hidden="true">·</span><span>' + ram + ' RAM</span></div></div>' +
       '</div></section>' +
       '<div class="server-home-heading"><div><h2>Servidores destacados</h2></div><button class="btn g s" data-act="nav" data-v="servers">Ver todos →</button></div>' +
-      '<div class="home-server-grid" id="home-featured-grid"></div>' ;
+      '<div class="home-server-grid" id="home-featured-grid"></div><div class="home-promotion-grid" id="home-promotion-grid" aria-label="Anuncios patrocinados" hidden></div>' ;
     X.paintPlay();
     paintFeatured();
     loadFeatured();
+    loadHomePromotions();
   };
   const closeHomeProfilePicker = (restoreFocus = false) => {
     const trigger = $('#home-profile-trigger'), menu = $('#home-profile-options');

@@ -246,7 +246,7 @@ test('perfiles: resource packs y shaders se aíslan con respaldo reversible; otr
 });
 test('perfiles: reparación no mueve resource packs si options.txt no es un archivo seguro', async t => {
   const x = boot(); t.after(x.restore); const p = await x.call('profile:create', { name: 'Sin cambios parciales', mc: '1.20.1', loader: 'vanilla' }), d = x.app.services.paths.profileDir(p.id);
-  const sourcePack = path.join(d, 'resourcepacks', 'keep.zip'); fs.writeFileSync(sourcePack, 'pack sin tocar'); fs.rmSync(path.join(d, 'options.txt')); fs.mkdirSync(path.join(d, 'options.txt'));
+  const sourcePack = path.join(d, 'resourcepacks', 'keep.zip'); fs.writeFileSync(sourcePack, 'pack sin tocar'); fs.rmSync(path.join(d, 'options.txt'), { force: true }); fs.mkdirSync(path.join(d, 'options.txt'));
   await assert.rejects(x.call('profile:resources:repair', { id: p.id }), /options\.txt no es un archivo seguro/);
   assert.equal(fs.readFileSync(sourcePack, 'utf8'), 'pack sin tocar'); assert.deepEqual(fs.readdirSync(path.join(d, 'resourcepacks')), ['keep.zip']);
 });
@@ -472,7 +472,7 @@ test('jugar: consume una única recuperación reversible, mantiene mods y libera
   fs.mkdirSync(path.join(d, 'resourcepacks'), { recursive: true }); fs.mkdirSync(path.join(d, 'shaderpacks'), { recursive: true }); fs.mkdirSync(path.join(d, 'mods'), { recursive: true }); fs.writeFileSync(path.join(d, 'resourcepacks', 'bad.zip'), 'preservar'); fs.writeFileSync(path.join(d, 'shaderpacks', 'bad.zip'), 'preservar shader'); fs.writeFileSync(path.join(d, 'mods', 'any.jar'), 'mod');
   fs.mkdirSync(logs, { recursive: true }); fs.writeFileSync(path.join(logs, `safe-start-${p.id}.json`), JSON.stringify({ profileId: p.id }));
   FakeClient.mode = 'ok'; await x.call('play', { id: p.id }); const running = x.events.findLast(([c]) => c === 'play:running')[1]; assert.equal(running.safeMode, true); assert.deepEqual(running.recoveryResources.moved.sort(), ['resourcepacks','shaderpacks']);
-  assert.equal(fs.readFileSync(path.join(d, 'mods', 'any.jar'), 'utf8'), 'mod'); assert.match(fs.readFileSync(path.join(d, 'options.txt'), 'utf8'), /maxFps:260/); assert.ok(!fs.existsSync(path.join(logs, `safe-start-${p.id}.json`)));
+  assert.equal(fs.readFileSync(path.join(d, 'mods', 'any.jar'), 'utf8'), 'mod'); assert.match(fs.readFileSync(path.join(d, 'options.txt'), 'utf8'), /maxFps:240/); assert.ok(!fs.existsSync(path.join(logs, `safe-start-${p.id}.json`)));
   FakeClient.last.client.emit('close', 0); FakeClient.mode = 'processError'; await assert.rejects(x.call('play', { id: p.id }), /spawn EACCES/); assert.equal(await x.call('play:state'), false);
   FakeClient.mode = 'throw'; await assert.rejects(x.call('play', { id: p.id }), /fallo sincrono de spawn/); assert.equal(await x.call('play:state'), false); FakeClient.mode = 'ok';
 });

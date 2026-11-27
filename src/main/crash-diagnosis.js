@@ -22,6 +22,29 @@ function analyzeCrash(code, lines = [], platform = process.platform) {
       platform
     };
   }
+  // A registry remap rejection happens after Minecraft has started and can
+  // exit with code 0. Diagnose it separately from a JVM crash so users can
+  // identify a mismatched server pack without changing or downloading mods.
+  if (/Registry remapping failed|Received\s+\d+\s+registry entries that are unknown to this client|unknown registry entries/i.test(text)) {
+    const missingNamespaces = [...new Set([...text.matchAll(/Registry entry\s+\(([a-z0-9_.-]+):[a-z0-9_.-]+\)\s+is missing from local registry/gi)]
+      .map(match => match[1].toLowerCase()).filter(namespace => namespace !== 'minecraft'))].slice(0, 8);
+    const count = text.match(/Received\s+(\d+)\s+registry entries that are unknown to this client/i)?.[1];
+    const runtime = text.match(/Loading Minecraft\s+([^\s]+)\s+with\s+([A-Za-z]+)/i);
+    const versionLabel = runtime ? `${runtime[1]} / ${runtime[2]}` : null;
+    const causes = [];
+    if (missingNamespaces.length) causes.push(`El registro nombra contenido de estos mods ausentes o distintos: ${missingNamespaces.join(', ')}.`);
+    if (count) causes.push(`El servidor envió ${count} registros que esta instancia no conoce.`);
+    causes.push(`Importa o selecciona el modpack exacto del servidor${versionLabel ? ` (${versionLabel})` : ''}, con las mismas versiones de mods. La versión de Minecraft por sí sola no basta.`);
+    causes.push('Ruby no descarga automáticamente los mods desde el servidor: usa el modpack publicado por sus responsables para evitar archivos no verificados o versiones incompatibles.');
+    return {
+      code: 'MOD_REGISTRY_MISMATCH',
+      title: 'El modpack no coincide con el servidor',
+      summary: 'Minecraft inició, pero el servidor rechazó la conexión porque faltan registros de mods o sus versiones no coinciden.',
+      causes,
+      missingNamespaces,
+      platform
+    };
+  }
   if (!isNativeAccessViolation(code)) return null;
 
   const connectionIndex = lastLineIndex(lines, /\bConnecting to\s+[^\s,]+(?:,\s*\d+)?/i);
@@ -56,9 +79,13 @@ function analyzeCrash(code, lines = [], platform = process.platform) {
   const outOfMemory = /OutOfMemoryError|Could not reserve enough space|GC overhead limit exceeded/i.test(text);
   const graphics = [...lines].reverse().find(line => /Using graphics device:|OpenGL Renderer:|OpenGL Version:|Using graphics backend/i.test(line)) || '';
   const openGlBackend = [...lines].reverse().find(line => /Using graphics backend.*OpenGL/i.test(line)) || '';
+  const amdOpenGlDetected = /AMD Radeon|ATI Technologies|Advanced Micro Devices/i.test(text) && (!!openGlBackend || /OpenGL (?:Renderer|Version):/i.test(text));
+  const sodiumAmdWorkaround = /AMD_GAME_OPTIMIZATION_BROKEN/i.test(text);
+  const sodiumAmdWorkaroundFailed = /Failed to modify the process environment|workarounds for the AMD Graphics Driver did not apply correctly|may run into unexplained graphical issues/i.test(text);
   let inventory = null;
   const inventoryLine = [...lines].reverse().find(line => /Contenido activo del perfil:\s*\{/.test(line));
   if (inventoryLine) try { inventory = JSON.parse(inventoryLine.slice(inventoryLine.indexOf('{'))); } catch {}
+  const rendererMods = Array.isArray(inventory?.renderers) ? inventory.renderers.filter(name => typeof name === 'string' && /^[a-z0-9_-]{2,32}$/i.test(name)) : [];
   const noExternalContent = !!(inventory && !inventory.mods && !inventory.resourcepacks && !inventory.shaderpacks);
   const afterQuickPlay = connectionIndex >= 0;
   const server = connection ? connection[1] + (connection[2] ? ':' + connection[2] : '') : null;
@@ -79,7 +106,12 @@ function analyzeCrash(code, lines = [], platform = process.platform) {
   if (noExternalContent) causes.push('El perfil no tenía mods, resource packs ni shaders externos activos; esos componentes no explican este cierre.');
   if (initialResourceLoad) causes.push('0xC0000005 ocurrió antes de conectarse y el registro no demuestra que Fabric, un pack o el controlador sean la causa. Compara con el perfil Vanilla aislado de la misma versión; si también falla, el problema está fuera del cargador.');
   else causes.push('0xC0000005 es una excepción nativa que Java no pudo capturar. El registro muestra el backend gráfico usado; compara con una versión Vanilla y revisa el controlador del fabricante si el fallo se reproduce allí.');
-  if (!initialResourceLoad && openGlBackend && /AMD Radeon|ATI Technologies|Advanced Micro Devices/i.test(text)) causes.push('El registro identifica OpenGL sobre AMD Radeon. Esto hace relevante comprobar el controlador AMD, pero no confirma que sea la causa única.');
+  if (!initialResourceLoad && amdOpenGlDetected) {
+    if (sodiumAmdWorkaroundFailed) causes.push('Sodium informó que no pudo aplicar su protección para AMD; el fallo de esta sesión sí requiere revisar esa integración y los programas que interfieren con la línea de comandos.');
+    else if (sodiumAmdWorkaround) causes.push('Sodium detectó AMD y registró su protección de compatibilidad. El aviso AMD_GAME_OPTIMIZATION_BROKEN no demuestra que el controlador esté desactualizado ni que haya causado este cierre.');
+    else causes.push('El registro identifica OpenGL sobre AMD Radeon. Esto hace relevante comprobar el controlador AMD, pero no confirma que sea la causa única.');
+    if (rendererMods.length) causes.push('Mods de renderizado activos en el perfil: ' + rendererMods.join(', ') + '. Comprueba que Iris/Sodium estén en versiones compatibles con Minecraft y con el resto del modpack.');
+  }
   if (!afterQuickPlay) causes.push('Las bibliotecas LWJGL se extrajeron en una carpeta exclusiva de esta instancia y sesión; este registro no muestra una colisión de nativos.');
   causes.push(outOfMemory ? 'También aparece un error de memoria Java; reduce la RAM asignada y cierra aplicaciones antes de probar.' : 'No aparece OutOfMemoryError; aumentar el heap no es la primera prueba recomendada.');
 

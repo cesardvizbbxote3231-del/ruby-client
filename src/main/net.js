@@ -53,31 +53,35 @@ const hashFile = (f, algo = 'sha1') => new Promise((res, rej) => {
   const h = crypto.createHash(algo); fs.createReadStream(f).on('data', d => h.update(d)).on('end', () => res(h.digest('hex'))).on('error', rej);
 });
 // Descarga a un .part, verifica el hash y renombra: una descarga interrumpida nunca deja un archivo corrupto.
-async function download(url, dest, { sha1, md5, onProgress } = {}) {
+async function download(url, dest, { sha1, md5, sha256, expectedSize, timeoutMs = 60000, onProgress, progressIntervalMs = 150 } = {}) {
   const validExisting = async () => {
-    if (!sha1 && !md5) return false;
+    if (!sha1 && !md5 && !sha256 && expectedSize == null) return false;
     if (!fs.existsSync(dest)) return false;
+    if (expectedSize != null && fs.statSync(dest).size !== Number(expectedSize)) return false;
     if (sha1 && (await hashFile(dest, 'sha1')) !== sha1) return false;
     if (md5 && (await hashFile(dest, 'md5')) !== md5) return false;
+    if (sha256 && (await hashFile(dest, 'sha256')) !== sha256.toLowerCase()) return false;
     return true;
   };
   if (await validExisting()) return false;
   try {
-    return await retry(async () => withTimeout(60000, null, async signal => {
+    return await retry(async () => withTimeout(timeoutMs, null, async signal => {
       fs.mkdirSync(path.dirname(dest), { recursive: true });
       const tmp = dest + '.part', r = await fetch(url, { headers: UA, signal });
       if (!r.ok) { const e = new Error(`Descarga fallida (${r.status}): ${path.basename(dest)}`); e.status = r.status; if (r.status < 500 && r.status !== 429) e.noRetry = true; throw e; }
-      const total = Number(r.headers.get('content-length')) || 0; let received = 0;
-      const meter = new Transform({ transform(chunk, enc, cb) { received += chunk.length; if (onProgress) onProgress({ received, total, pct: total ? Math.floor(received * 100 / total) : null }); cb(null, chunk); } });
+      const total = Number(r.headers.get('content-length')) || Number(expectedSize) || 0; let received = 0, lastProgress = 0;
+      const meter = new Transform({ transform(chunk, enc, cb) { received += chunk.length; const now = Date.now(); if (onProgress && (now - lastProgress >= progressIntervalMs || (total && received >= total))) { lastProgress = now; onProgress({ received, total, pct: total ? Math.floor(received * 100 / total) : null }); } cb(null, chunk); } });
       try {
         await pipeline(Readable.fromWeb(r.body), meter, fs.createWriteStream(tmp), { signal });
+        if (expectedSize != null && received !== Number(expectedSize)) throw new Error(`Tamaño del archivo inesperado: ${path.basename(dest)}`);
         if (sha1 && (await hashFile(tmp, 'sha1')) !== sha1) throw new Error('Hash SHA-1 incorrecto: ' + path.basename(dest));
         if (md5 && (await hashFile(tmp, 'md5')) !== md5) throw new Error('Hash MD5 incorrecto: ' + path.basename(dest));
+        if (sha256 && (await hashFile(tmp, 'sha256')) !== sha256.toLowerCase()) throw new Error('Hash SHA-256 incorrecto: ' + path.basename(dest));
         fs.renameSync(tmp, dest); return true;
-      } catch (error) { fs.rmSync(tmp, { force: true }); if (/^Hash /.test(error.message || '')) error.noRetry = true; throw error; }
+      } catch (error) { fs.rmSync(tmp, { force: true }); if (/^(Hash |Tamaño del archivo inesperado)/.test(error.message || '')) error.noRetry = true; throw error; }
     }), 3, 300);
   } catch (error) {
-    if (error.status || /^Hash /.test(error.message)) throw error;
+    if (error.status || /^(Hash |Tamaño del archivo inesperado)/.test(error.message || '')) throw error;
     throw friendlyConnectionError(url, error);
   }
 }
