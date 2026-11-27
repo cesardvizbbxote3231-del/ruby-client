@@ -69,8 +69,7 @@ jobs:
         working-directory: ${{ env.PROJ }}
         run: npx electron-builder --publish never
         env:
-          CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
-          CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
       - name: Verificar que app.asar contiene el código
         working-directory: ${{ env.PROJ }}
         shell: bash
@@ -129,10 +128,20 @@ jobs:
       - name: Instalar dependencias
         working-directory: ${{ env.PROJ }}
         run: npm ci --no-audit --no-fund
+      - name: Configurar firma si hay certificado
+        shell: pwsh
+        env:
+          SIGNING_CERT: ${{ secrets.WIN_CSC_LINK }}
+          SIGNING_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:SIGNING_CERT)) {
+            "CSC_IDENTITY_AUTO_DISCOVERY=false" >> $env:GITHUB_ENV
+          } else {
+            "CSC_LINK=$env:SIGNING_CERT" >> $env:GITHUB_ENV
+            "CSC_KEY_PASSWORD=$env:SIGNING_PASSWORD" >> $env:GITHUB_ENV
+          }
       - name: Crear y publicar Release de Windows con metadatos de actualización
         working-directory: ${{ env.PROJ }}
         run: npx electron-builder --config build/electron-builder.release.cjs --win --publish always
         env:
           GH_TOKEN: ${{ github.token }}
-          CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
-          CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
