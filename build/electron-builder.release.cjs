@@ -15,7 +15,7 @@ module.exports = {
     provider: 'github',
     owner: match[1],
     repo: match[2],
-    releaseType: 'release',
+    releaseType: process.env.RUBY_RELEASE_TYPE === 'draft' ? 'draft' : 'release',
     publishAutoUpdate: true
   }]
 };

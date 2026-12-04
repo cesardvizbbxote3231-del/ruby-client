@@ -26,8 +26,8 @@ git tag v1.0.65
 git push origin v1.0.65
 ```
 
-El flujo ejecuta las pruebas y publica una Release estable de Windows con el instalador y los metadatos que necesita `electron-updater`. Esta primera instalación se descarga manualmente; las versiones siguientes se entregan desde Ruby Client. Consulta [ACTUALIZACIONES.md](ACTUALIZACIONES.md) para publicar las próximas.
+El flujo ejecuta las pruebas, compila Windows y Linux, y publica ambos instaladores en una sola Release. Windows recibe un instalador `.exe`; Linux recibe una AppImage y metadatos para `electron-updater`. Esta primera instalación se descarga manualmente; las versiones siguientes se entregan desde Ruby Client. Consulta [ACTUALIZACIONES.md](ACTUALIZACIONES.md) para publicar las próximas.
 
 ## Compilaciones de prueba
 
-Un push a `main` ejecuta la matriz de compilación y deja artefactos de Windows, macOS y Linux en **Actions**. Esos artefactos sirven para probar; las Releases estables de Windows se crean con etiquetas `vX.Y.Z`.
+Un push a `main` ejecuta la matriz de compilación y deja artefactos de Windows, macOS y Linux en **Actions**. Esos artefactos sirven para probar; las Releases estables de Windows y Linux se crean con etiquetas `vX.Y.Z`.

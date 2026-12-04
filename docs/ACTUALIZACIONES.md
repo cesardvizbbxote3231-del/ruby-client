@@ -15,7 +15,7 @@ La versión anterior no tenía configurado un feed de actualizaciones. Los usuar
    git push origin v1.0.65
    ```
 
-4. El flujo valida la versión, ejecuta las pruebas y publica una Release estable de Windows con el instalador y `latest.yml` / `.blockmap`.
+4. El flujo valida la versión, ejecuta las pruebas y sube Windows y Linux a una Release borrador. Cuando ambos instaladores y sus metadatos (`latest.yml` y `latest-linux.yml`) están publicados, el flujo hace pública la Release.
 5. Comparte el enlace público de esa Release para la instalación inicial.
 
 ## Publicar cada actualización posterior
@@ -27,11 +27,11 @@ git tag v1.0.66
 git push origin v1.0.66
 ```
 
-Los launchers instalados desde una Release compatible buscan la actualización en segundo plano después de arrancar; la descarga se instala al cerrar Ruby Client. El botón **Buscar actualizaciones** permite comprobarla manualmente. No reemplaces una Release publicada usando la misma versión: publica siempre un número mayor.
+Los launchers instalados desde una Release compatible buscan la actualización en segundo plano después de arrancar; la descarga se instala al cerrar Ruby Client. En Linux, usa la AppImage publicada para recibir actualizaciones automáticas. El botón **Buscar actualizaciones** permite comprobarlas manualmente. No reemplaces una Release publicada usando la misma versión: publica siempre un número mayor.
 
 ## Seguridad y límites
 
 - El repositorio de Releases debe ser público para que cualquier instalación pueda consultar el canal sin credenciales.
 - No pongas `GH_TOKEN`, tokens personales ni claves de firma dentro del código, `package.json`, el instalador ni archivos del juego. El token de Actions solo se usa durante la publicación.
-- El flujo publica el instalador de Windows. Los compilados macOS/Linux de la rama `main` siguen siendo artefactos de Actions y todavía no reciben este canal de autoactualización.
+- El flujo publica Windows y Linux; macOS solo se compila como artefacto de Actions en `main` y todavía no tiene Release estable.
 - Sin certificado de firma, Windows puede mostrar una advertencia de editor desconocido. La actualización automática no elimina esa advertencia.
