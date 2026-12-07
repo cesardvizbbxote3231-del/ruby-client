@@ -1,7 +1,7 @@
 {
   "name": "xtl-client",
   "productName": "Ruby Client",
-  "version": "1.0.71",
+  "version": "1.0.72",
   "description": "Ruby Client - Launcher de Minecraft Java con cuentas locales, perfiles, mods y modpacks",
   "author": {
     "name": "Ruby Client",
