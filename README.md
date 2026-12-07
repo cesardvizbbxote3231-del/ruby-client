@@ -4,24 +4,29 @@ Launcher comunitario para Minecraft Java, con gestión de versiones, instancias,
 
 ## Descargar
 
-Abre la pestaña **Releases** de este repositorio y descarga el instalador más reciente de Windows. La primera versión que incluya el canal de actualización automático debe instalarse manualmente; las siguientes se descargarán desde Ruby Client y se aplicarán al cerrar el launcher.
+Abre la pestaña **Releases** de este repositorio y descarga el archivo para tu sistema:
+
+- **Windows:** ejecuta `Ruby-Client-Setup-*.exe`. La primera versión que incluya el canal de actualización debe instalarse manualmente; las siguientes se descargarán desde Ruby Client y se aplicarán al cerrarlo.
+- **CachyOS, Arch y derivados:** instala `Ruby-Client-*.pkg.tar.zst` con `sudo pacman -U ./Ruby-Client-*.pkg.tar.zst`. El paquete evita montar la AppImage cada vez que abres el launcher. El destino Pacman de electron-builder sigue en beta.
+- **Otras distribuciones Linux:** descarga la AppImage, hazla ejecutable con `chmod +x Ruby-Client-*.AppImage` y ábrela. La AppImage conserva las actualizaciones automáticas integradas.
 
 ## Desarrollo local
 
-Requiere Node.js 20 o superior.
+Requiere Node.js 22.12 o superior.
 
 ```powershell
 npm ci
 npm start
 ```
 
-Para generar un instalador de Windows:
+Para generar instaladores de Windows y Linux:
 
 ```powershell
 npm run dist
+npm run dist:linux
 ```
 
-La publicación de versiones se hace mediante etiquetas `vX.Y.Z`; el flujo de GitHub Actions valida la versión y publica el instalador de Windows junto con los metadatos del actualizador. El proceso está descrito en [docs/ACTUALIZACIONES.md](docs/ACTUALIZACIONES.md).
+La publicación de versiones se hace mediante etiquetas `vX.Y.Z`; el flujo de GitHub Actions valida la versión, ejecuta las pruebas y publica los instaladores para Windows y Linux. El proceso está descrito en [docs/ACTUALIZACIONES.md](docs/ACTUALIZACIONES.md).
 
 ## Seguridad
 

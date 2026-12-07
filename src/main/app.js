@@ -82,7 +82,12 @@ module.exports = function createApp({ baseDir, platform, emit = () => {}, Client
     if (enabledChanged && !value.discordEnabled) discord.setEnabled(false);
     if (appIdChanged) discord.setAppId(value.discordAppId);
     if (enabledChanged && value.discordEnabled) discord.setEnabled(true);
-    if (p && Object.hasOwn(p, 'mailApi')) mail.sync({ force: true }).then(r => emit('mail:updated', { unread: r.messages.filter(m => !m.readAt).length })).catch(() => {});
+    if (p && Object.hasOwn(p, 'mailApi')) {
+      if (value.mailApi) {
+        mail.startPolling();
+        mail.sync({ force: true }).then(r => emit('mail:updated', { unread: r.messages.filter(m => !m.readAt).length })).catch(() => {});
+      } else mail.stopPolling();
+    }
     return value;
   });
   on('java:list', () => java.list());

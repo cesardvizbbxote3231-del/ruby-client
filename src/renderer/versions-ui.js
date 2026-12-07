@@ -15,7 +15,7 @@
   const allowedVersion=v=>!!v&&v.type==='release'&&typeof v.id==='string'&&/^\d+\.\d+(?:\.\d+)?$/.test(v.id);
   const legacyFamily=id=>{const m=/^1\.(\d+)$/.exec(fam(id));return !!m&&Number(m[1])<12;};
   const cover=v=>fam(v.id)==='1.9'?'mc-1-9-combat.png':fam(v.id)==='26'?'mc-26-1.jpg':'mc-'+fam(v.id).replace(/\./g,'-')+'.jpg';
-  const artwork=v=>artwork4k(v);
+  const thumbnail=v=>fam(v.id)==='1.9'?'mc-1-9.jpg':cover(v);
   const artwork4k=v=>fam(v.id)==='1.9'?cover(v):cover(v).replace('.jpg','-4k.jpg');
   const kind=v=>v.type==='snapshot'?'v-snapshot':v.type==='old_beta'||v.type==='old_alpha'?'v-legacy':'v-release-'+(Number((fam(v.id).match(/\d+$/)||[])[0])%6);
   function versionList(){
@@ -37,14 +37,14 @@
     const v=group.latest;
     const p=profileFor(v.id,S.versionLoader),active=p&&p.id===S.settings.activeProfile;
     const chosen=group.versions.some(x=>x.id===S.versionSelected);
-    return '<article class="version-card '+(chosen?'selected ':'')+(S.versionMode==='list'?'version-row ':'')+kind(v)+'" data-family="'+esc(group.family)+'" style="--version-i:'+(i%16)+'"><button class="version-card-hit" data-act="selectVersionFamily" data-family="'+esc(group.family)+'"><span class="version-art has-art" role="img" aria-label="Ilustración de Minecraft '+esc(group.family)+'" style="background-image:url(../../assets/version-art/'+esc(artwork(v))+')"></span><span class="version-card-body"><span class="version-card-heading"><h3>Minecraft '+esc(group.family)+'</h3></span></span></button><button class="version-fav '+(group.versions.some(x=>favorite(x.id))?'on':'')+'" data-act="toggleVersionFavorite" data-family="'+esc(group.family)+'" aria-label="Alternar favoritos de la familia">'+(group.versions.some(x=>favorite(x.id))?'★':'☆')+'</button></article>';
+    return '<article class="version-card '+(chosen?'selected ':'')+(S.versionMode==='list'?'version-row ':'')+kind(v)+'" data-family="'+esc(group.family)+'" style="--version-i:'+(i%16)+'"><button class="version-card-hit" data-act="selectVersionFamily" data-family="'+esc(group.family)+'"><span class="version-art has-art" aria-hidden="true"><img class="version-art-image" src="../../assets/version-art/'+esc(thumbnail(v))+'" alt="" loading="lazy" decoding="async" fetchpriority="low"></span><span class="version-card-body"><span class="version-card-heading"><h3>Minecraft '+esc(group.family)+'</h3></span></span></button><button class="version-fav '+(group.versions.some(x=>favorite(x.id))?'on':'')+'" data-act="toggleVersionFavorite" data-family="'+esc(group.family)+'" aria-label="Alternar favoritos de la familia">'+(group.versions.some(x=>favorite(x.id))?'★':'☆')+'</button></article>';
   }
   function packRow(h,i){return '<article class="version-pack-row" style="--version-i:'+(i%12)+'"><img src="'+esc(h.icon||'')+'" alt="" class="version-pack-icon"><div class="version-pack-main"><div class="version-card-heading"><h3>'+esc(h.title)+'</h3><span class="version-pack-downloads">'+Number(h.dl||0).toLocaleString('es')+' descargas</span></div><span class="version-author">'+esc(h.author||'')+'</span><p>'+esc(h.desc||'')+'</p><div class="version-chips">'+(h.cats||[]).slice(0,4).map(c=>'<span>'+esc(c)+'</span>').join('')+'</div></div><button class="btn" data-act="installRemotePack" data-index="'+i+'" '+(S.packBusy?'disabled':'')+'>'+(S.packBusy?'Instalando…':'Instalar modpack')+'</button></article>';}
   function detailPanel(v,active){
     const subs=S.versionCatalog.filter(x=>allowedVersion(x)&&fam(x.id)===fam(v.id)).sort((a,b)=>Date.parse(b.releaseTime)-Date.parse(a.releaseTime));
     const subOptions=subs.map(x=>'<option value="'+esc(x.id)+'" '+(x.id===v.id?'selected':'')+'>'+esc(x.id)+(installed(x.id)?' · instalada':'')+'</option>').join('');
     const loaderOptions=S.versionLoaders.map(l=>'<option value="'+esc(l)+'" '+(S.versionLoader===l?'selected':'')+'>'+(l==='vanilla'?'Vanilla':l[0].toUpperCase()+l.slice(1))+'</option>').join('');
-    return '<aside class="version-detail '+kind(v)+'"><div class="version-detail-art has-art" style="background-image:url(../../assets/version-art/'+esc(artwork(v))+')"><span class="version-art-mark">RUBY CLIENT</span><strong>Minecraft '+esc(v.id)+'</strong><small>'+(installed(v.id)?'Instalada':'Disponible')+'</small></div><div class="version-detail-copy"><label class="version-loader-label">Subversión<select data-chg="versionSubversion">'+subOptions+'</select></label><label class="version-loader-label">Cargador<select data-chg="versionLoader">'+loaderOptions+'</select></label><div class="version-detail-stats"><span>Java<b>'+esc(S.versionJava||'Auto')+'</b></span><span>Subversiones<b>'+subs.length+'</b></span></div>'+(active&&installed(v.id)?'<div class="version-current-note">Instancia activa</div>':'')+(S.versionError?'<div class="banner err">'+esc(S.versionError)+'</div>':'')+'<div class="version-detail-actions">'+(active&&installed(v.id)?'<button class="btn" data-act="playSelectedVersion">Iniciar</button>':'<button class="btn" data-act="installAndSelectVersion" data-id="'+esc(v.id)+'" '+(S.versionBusy?'disabled':'')+'>'+(S.versionBusy?'Instalando…':installed(v.id)?'Seleccionar':'Instalar')+'</button>')+'<button class="btn g s" data-act="compatibleMods">Mods compatibles</button></div><button class="version-open-folder" data-act="openMinecraftDir">Abrir carpeta del juego</button></div></aside>';
+    return '<aside class="version-detail '+kind(v)+'"><div class="version-detail-art has-art" style="background-image:url(../../assets/version-art/'+esc(artwork4k(v))+')"><span class="version-art-mark">RUBY CLIENT</span><strong>Minecraft '+esc(v.id)+'</strong><small>'+(installed(v.id)?'Instalada':'Disponible')+'</small></div><div class="version-detail-copy"><label class="version-loader-label">Subversión<select data-chg="versionSubversion">'+subOptions+'</select></label><label class="version-loader-label">Cargador<select data-chg="versionLoader">'+loaderOptions+'</select></label><div class="version-detail-stats"><span>Java<b>'+esc(S.versionJava||'Auto')+'</b></span><span>Subversiones<b>'+subs.length+'</b></span></div>'+(active&&installed(v.id)?'<div class="version-current-note">Instancia activa</div>':'')+(S.versionError?'<div class="banner err">'+esc(S.versionError)+'</div>':'')+'<div class="version-detail-actions">'+(active&&installed(v.id)?'<button class="btn" data-act="playSelectedVersion">Iniciar</button>':'<button class="btn" data-act="installAndSelectVersion" data-id="'+esc(v.id)+'" '+(S.versionBusy?'disabled':'')+'>'+(S.versionBusy?'Instalando…':installed(v.id)?'Seleccionar':'Instalar')+'</button>')+'<button class="btn g s" data-act="compatibleMods">Mods compatibles</button></div><button class="version-open-folder" data-act="openMinecraftDir">Abrir carpeta del juego</button></div></aside>';
   }
   function paint(){
     const el=$('#versions');if(!el)return;const focused=document.activeElement?.dataset?.inp,caret=focused?document.activeElement.selectionStart:null;
@@ -74,14 +74,14 @@
   async function detail(id){
     const seq=++loaderSeq;S.versionSelected=id;S.versionError='';
     const apply=value=>{S.versionJava=value.java?`Java ${value.java}`:'Automático';S.versionLoaders=Array.isArray(value.loaders)&&value.loaders.length?value.loaders:['vanilla'];if(!S.versionLoaders.includes(S.versionLoader))S.versionLoader='vanilla';paintDetail();};
-    const cached=versionDetailCache.get(id);if(cached){apply(cached);paintSelection();return;}
+    const cached=versionDetailCache.get(id);if(cached){versionDetailCache.delete(id);versionDetailCache.set(id,cached);apply(cached);paintSelection();return;}
     S.versionJava='Consultando…';S.versionLoaders=['vanilla'];paintSelection();
     let pending=versionDetailRequests.get(id);
     if(!pending){
       pending=Promise.allSettled([call('versions:java',{id}),call('versions:loaders',{id})]).then(results=>({java:results[0].status==='fulfilled'?results[0].value:null,loaders:results[1].status==='fulfilled'?results[1].value:['vanilla']}));
       versionDetailRequests.set(id,pending);
     }
-    try{const value=await pending;versionDetailCache.set(id,value);if(seq===loaderSeq)apply(value);}
+    try{const value=await pending;versionDetailCache.delete(id);versionDetailCache.set(id,value);while(versionDetailCache.size>64)versionDetailCache.delete(versionDetailCache.keys().next().value);if(seq===loaderSeq)apply(value);}
     catch{if(seq===loaderSeq)apply({java:null,loaders:['vanilla']});}
     finally{if(versionDetailRequests.get(id)===pending)versionDetailRequests.delete(id);}
   }

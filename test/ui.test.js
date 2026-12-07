@@ -20,22 +20,22 @@ const { boot, FakeClient, tmp } = require('./helpers');
     fs.writeFileSync(path.join(profileDir, 'resourcepacks', 'test-pack.zip'), 'kept for quarantine');
 
     const repoRoot = path.resolve(__dirname, '..');
-    const browserCache = process.env.PLAYWRIGHT_BROWSERS_PATH || path.join(repoRoot, '.playwright-browsers');
-    let downloadedChromium = null;
-    try {
-      const installs = fs.readdirSync(browserCache).filter(name => /^chromium-\d+$/.test(name)).sort((a,b) => Number(b.slice(9))-Number(a.slice(9)));
-      for (const install of installs) {
-        const candidates = [path.join(browserCache, install, 'chrome-win64', 'chrome.exe'), path.join(browserCache, install, 'chrome-win', 'chrome.exe')];
-        downloadedChromium = candidates.find(fs.existsSync);
-        if (downloadedChromium) break;
-      }
-    } catch {}
-    const browserExe = process.env.PLAYWRIGHT_EXECUTABLE_PATH || downloadedChromium || [
-      path.join(process.env['PROGRAMFILES(X86)'] || 'C:\\Program Files (x86)', 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
-      path.join(process.env.PROGRAMFILES || 'C:\\Program Files', 'Microsoft', 'Edge', 'Application', 'msedge.exe')
-    ].find(fs.existsSync);
-    browserProfile = fs.mkdtempSync(path.join(repoRoot, '.ui-edge-profile-'));
-    browser = await chromium.launchPersistentContext(browserProfile, { headless: true, viewport: { width: 1280, height: 800 }, ...(process.env.XTL_TEST_WEBGL?{args:['--enable-webgl','--ignore-gpu-blocklist','--use-angle=swiftshader','--use-gl=angle']}:{}), ...(browserExe ? { executablePath: browserExe } : { channel: 'msedge' }) });
+    const browserExe = process.env.PLAYWRIGHT_EXECUTABLE_PATH || [
+      chromium.executablePath(),
+      ...(process.platform === 'win32' ? [
+        path.join(process.env['PROGRAMFILES(X86)'] || 'C:\\Program Files (x86)', 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
+        path.join(process.env.PROGRAMFILES || 'C:\\Program Files', 'Microsoft', 'Edge', 'Application', 'msedge.exe')
+      ] : process.platform === 'darwin' ? [
+        '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+        '/Applications/Chromium.app/Contents/MacOS/Chromium'
+      ] : [
+        '/usr/bin/chromium', '/usr/bin/chromium-browser', '/usr/bin/google-chrome',
+        '/usr/bin/google-chrome-stable', '/snap/bin/chromium'
+      ])
+    ].find(candidate => candidate && fs.existsSync(candidate));
+    if (!browserExe) throw new Error('No se encontró Chromium. Instálalo con `npx playwright-core install chromium` o define PLAYWRIGHT_EXECUTABLE_PATH.');
+    browserProfile = tmp('ruby-client-ui-');
+    browser = await chromium.launchPersistentContext(browserProfile, { executablePath: browserExe, headless: true, viewport: { width: 1280, height: 800 }, ...(process.env.XTL_TEST_WEBGL?{args:['--enable-webgl','--ignore-gpu-blocklist','--use-angle=swiftshader','--use-gl=angle']}: {}) });
     page = await browser.newPage();
     page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
     page.on('pageerror', error => errors.push(error.message));
@@ -92,6 +92,10 @@ const { boot, FakeClient, tmp } = require('./helpers');
     await page.waitForFunction(() => X.S.versionCatalog?.some(v => v.id === '1.20.1'), null, { timeout: 10000 });
     await page.waitForSelector('#versions .version-card', { state: 'visible', timeout: 10000 });
     assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('#versions .version-card')).animationName), 'none', 'el catálogo evita animar todas las tarjetas a la vez');
+    const versionArt = page.locator('#versions .version-card .version-art-image').first();
+    assert.equal(await versionArt.getAttribute('loading'), 'lazy', 'las portadas fuera de pantalla se cargan a demanda');
+    assert.equal(await versionArt.getAttribute('decoding'), 'async', 'las portadas no bloquean el pintado de la interfaz');
+    assert.doesNotMatch(await versionArt.getAttribute('src'), /-4k\.jpg$/, 'las tarjetas usan miniaturas en lugar de texturas 4K');
     assert.equal(await page.evaluate(() => typeof X.ensureVersions), 'function');
     assert.equal(await page.evaluate(async () => (await X.ensureVersiones()).some(v => v.id === '1.20.1')), true, 'el alias español mantiene compatibilidad con módulos existentes');
     assert.doesNotMatch(await page.textContent('#versions'), /X\.ensureVersions is not a function|No se pudieron cargar versiones/);
@@ -175,7 +179,7 @@ const { boot, FakeClient, tmp } = require('./helpers');
   } finally {
     FakeClient.mode = 'ok';
     if (browser) await browser.close();
-    if (browserProfile && path.resolve(browserProfile).startsWith(path.resolve(__dirname, '..') + path.sep)) fs.rmSync(browserProfile, { recursive: true, force: true });
+    if (browserProfile) fs.rmSync(browserProfile, { recursive: true, force: true });
     if (capeSource && path.resolve(capeSource).startsWith(path.resolve(__dirname, '..') + path.sep)) fs.rmSync(capeSource, { force: true });
     if (x) { try { x.app.services.shutdown(); } catch {} x.restore(); }
   }

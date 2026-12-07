@@ -15,7 +15,7 @@ La versión anterior no tenía configurado un feed de actualizaciones. Los usuar
    git push origin v1.0.65
    ```
 
-4. El flujo valida la versión, ejecuta las pruebas y sube Windows y Linux a una Release borrador. Cuando ambos instaladores y sus metadatos (`latest.yml` y `latest-linux.yml`) están publicados, el flujo hace pública la Release.
+4. El flujo valida la versión, ejecuta las pruebas y sube Windows y Linux a una Release borrador. Linux publica la AppImage y un paquete Pacman para Arch; cuando todos los instaladores y sus metadatos (`latest.yml` y `latest-linux.yml`) están publicados, el flujo hace pública la Release.
 5. Comparte el enlace público de esa Release para la instalación inicial.
 
 ## Publicar cada actualización posterior
@@ -27,11 +27,11 @@ git tag v1.0.66
 git push origin v1.0.66
 ```
 
-Los launchers instalados desde una Release compatible buscan la actualización en segundo plano después de arrancar; la descarga se instala al cerrar Ruby Client. En Linux, usa la AppImage publicada para recibir actualizaciones automáticas. El botón **Buscar actualizaciones** permite comprobarlas manualmente. No reemplaces una Release publicada usando la misma versión: publica siempre un número mayor.
+Los launchers instalados desde una Release compatible buscan la actualización en segundo plano después de arrancar; la descarga se instala al cerrar Ruby Client. En Linux, la AppImage recibe las actualizaciones automáticas; el paquete Pacman se actualiza instalando la siguiente versión desde Releases. El botón **Buscar actualizaciones** permite comprobarlas manualmente. No reemplaces una Release publicada usando la misma versión: publica siempre un número mayor.
 
 ## Seguridad y límites
 
 - El repositorio de Releases debe ser público para que cualquier instalación pueda consultar el canal sin credenciales.
 - No pongas `GH_TOKEN`, tokens personales ni claves de firma dentro del código, `package.json`, el instalador ni archivos del juego. El token de Actions solo se usa durante la publicación.
-- El flujo publica Windows y Linux; macOS solo se compila como artefacto de Actions en `main` y todavía no tiene Release estable.
+- El flujo publica Windows, AppImage y Pacman para Linux; macOS solo se compila como artefacto de Actions en `main` y todavía no tiene Release estable.
 - Sin certificado de firma, Windows puede mostrar una advertencia de editor desconocido. La actualización automática no elimina esa advertencia.

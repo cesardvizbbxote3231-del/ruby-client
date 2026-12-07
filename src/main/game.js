@@ -1,6 +1,7 @@
 const fs = require('fs'), path = require('path'), crypto = require('crypto'), { spawn } = require('child_process'), readTail = require('./read-tail');
 const { analyzeCrash, isNativeAccessViolation } = require('./crash-diagnosis');
 const { libraryAllowed, platformInfo } = require('./versions');
+const redact = require('./redact');
 // Keep the JVM launch flags small and broadly supported across Java 8–25.
 const JVM_PRESET = ['-XX:+UseG1GC', '-XX:+ParallelRefProcEnabled', '-XX:MaxGCPauseMillis=200'];
 const STEPS = ['account', 'profile', 'java', 'files', 'args', 'launch'];
@@ -321,9 +322,6 @@ module.exports = function makeGame({ paths, settings, accounts, profiles, versio
         fs.promises.rm(item.file, { force: true }).catch(error => log.warn('No se pudo depurar un registro anterior: ' + error.message))));
     } catch (error) { if (error.code !== 'ENOENT') log.warn('No se pudieron depurar registros anteriores: ' + error.message); }
   }
-  const redact = value => String(value).replace(/(--accessToken(?:=|\s+))\S+/gi, '$1[REDACTED]')
-    .replace(/\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g, '[REDACTED JWT]')
-    .replace(/((?:access[_-]?token|refresh[_-]?token)\s*[:=]\s*["']?)[^\s,"']+/gi, '$1[REDACTED]');
   function prepareNativeDirectory(profileId, versionId) {
     const profileDir = profiles.dir(profileId);
     const ensureOwnedDir = target => {

@@ -16,7 +16,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
           cache: npm
       - name: Localizar el proyecto
         shell: bash
@@ -30,6 +30,12 @@ jobs:
       - name: Ejecutar pruebas del backend
         working-directory: ${{ env.PROJ }}
         run: npm test
+      - name: Instalar Chromium para la prueba de interfaz
+        working-directory: ${{ env.PROJ }}
+        run: npx playwright-core install --with-deps chromium
+      - name: Ejecutar prueba de interfaz en Linux
+        working-directory: ${{ env.PROJ }}
+        run: npm run test:ui
 
   build:
     if: github.ref_type == 'branch'
@@ -43,7 +49,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
       - name: Localizar el proyecto y comprobar que está completo
         shell: bash
         run: |
@@ -54,8 +60,8 @@ jobs:
           echo "Proyecto en: $pj"; echo "PROJ=$pj" >> "$GITHUB_ENV"; cd "$pj"
           missing=0
           for f in main.js preload.js package.json assets/modules.json build/icon.ico build/icon.png build/license.txt build/installerSidebar.bmp build/uninstallerIcon.ico \
-            src/main/app.js src/main/accounts.js src/main/minecraft-oauth.js src/main/game.js src/main/java.js src/main/log.js src/main/modrinth.js src/main/net.js src/main/paths.js src/main/profiles.js src/main/settings.js src/main/versions.js src/main/zip.js \
-            src/renderer/index.html src/renderer/styles.css src/renderer/util.js src/renderer/skin3d.js src/renderer/app.js src/renderer/app2.js src/renderer/servers-ui.js src/renderer/home-ui.js src/renderer/ui.js; do
+            src/main/app.js src/main/accounts.js src/main/minecraft-oauth.js src/main/game.js src/main/java.js src/main/log.js src/main/mail.js src/main/modrinth.js src/main/net.js src/main/paths.js src/main/profiles.js src/main/redact.js src/main/settings.js src/main/versions.js src/main/zip.js \
+            src/renderer/index.html src/renderer/styles.css src/renderer/util.js src/renderer/skin3d.js src/renderer/app.js src/renderer/app2.js src/renderer/servers-ui.js src/renderer/home-ui.js src/renderer/versions-ui.js src/renderer/game-logs.js src/renderer/ui.js; do
             [ -f "$f" ] || { echo "::error::Falta el archivo $f dentro de $pj"; missing=1; }
           done
           [ "$missing" = 0 ] || exit 1
@@ -89,7 +95,7 @@ jobs:
         run: |
           cd dist
           shopt -s nullglob
-          for f in *.exe *.dmg *.AppImage; do
+          for f in *.exe *.dmg *.AppImage *.pkg.tar.zst; do
             (sha256sum "$f" 2>/dev/null || shasum -a 256 "$f") >> SHA256SUMS.txt
           done
           cat SHA256SUMS.txt
@@ -100,6 +106,7 @@ jobs:
             ${{ env.PROJ }}/dist/*.exe
             ${{ env.PROJ }}/dist/*.dmg
             ${{ env.PROJ }}/dist/*.AppImage
+            ${{ env.PROJ }}/dist/*.pkg.tar.zst
             ${{ env.PROJ }}/dist/SHA256SUMS.txt
 
   publish-windows-release:
@@ -112,7 +119,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
       - name: Localizar el proyecto
         shell: bash
         run: |
@@ -158,7 +165,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
       - name: Localizar el proyecto
         shell: bash
         run: |
@@ -174,7 +181,7 @@ jobs:
       - name: Instalar dependencias
         working-directory: ${{ env.PROJ }}
         run: npm ci --no-audit --no-fund
-      - name: Crear AppImage de Linux y subirla a la release borrador
+      - name: Crear AppImage y paquete Pacman de Linux y subirlos a la release borrador
         working-directory: ${{ env.PROJ }}
         run: npx electron-builder --config build/electron-builder.release.cjs --linux --publish always
         env:
@@ -198,4 +205,4 @@ jobs:
           version="${GITHUB_REF_NAME#v}"
           gh release edit "$GITHUB_REF_NAME" --draft=false --latest \
             --title "Ruby Client $version" \
-            --notes "Instaladores de Ruby Client $version para Windows y Linux. En Linux, descarga y ejecuta la AppImage."
+            --notes "Instaladores de Ruby Client $version para Windows y Linux. En CachyOS/Arch instala el paquete .pkg.tar.zst con pacman -U; para otras distribuciones usa la AppImage."

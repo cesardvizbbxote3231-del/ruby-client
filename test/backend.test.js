@@ -19,6 +19,14 @@ const zipOf = (dir, entries) => {
 };
 
 /* ---------- ajustes ---------- */
+test('seguridad: oculta credenciales de Microsoft, Minecraft y cabeceras en errores y registros', () => {
+  const redact = require('../src/main/redact');
+  const secret = 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjMifQ.signature';
+  const source = `--accessToken=${secret} Authorization: Bearer bearer-secret access_token: mc|minecraft-secret refresh_token=refresh-secret client_secret: client-secret https://login.test/callback?code=oauth-code&state=oauth-state JSON {"access_token":"json-access-secret","refresh_token":"json-refresh-secret"}`;
+  const safe = redact(source);
+  for (const value of [secret, 'bearer-secret', 'minecraft-secret', 'refresh-secret', 'client-secret', 'oauth-code', 'oauth-state', 'json-access-secret', 'json-refresh-secret']) assert.equal(safe.includes(value), false, `no debe persistir ${value}`);
+  assert.match(safe, /REDACTED/);
+});
 test('ajustes: valida y recomienda RAM', t => {
   const x = boot(); t.after(x.restore); const S = x.app.services.settings;
   assert.equal(S.get().ramMb, 4096);                        // default conservador para dejar margen al driver/GPU
@@ -499,10 +507,13 @@ test('instalador: configuración, iconos y documentos de firma presentes', () =>
   const root = path.join(__dirname, '..'), pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'))), b = pkg.build, n = b.nsis;
   assert.equal(b.productName, 'Ruby Client'); assert.equal(n.oneClick, false); assert.equal(n.allowToChangeInstallationDirectory, true); assert.ok(n.createDesktopShortcut && n.createStartMenuShortcut); assert.equal(n.deleteAppDataOnUninstall, false);
   assert.ok(pkg.version && pkg.author && pkg.description && b.copyright, 'versión, editor, descripción y copyright');
+  assert.deepEqual(b.linux.target, ['AppImage', 'pacman'], 'Linux publica formato universal y paquete nativo para Arch');
+  assert.equal(b.pacman.packageName, 'ruby-client'); assert.equal(b.pacman.artifactName, 'Ruby-Client-${version}-${arch}.${ext}');
+  const lock = JSON.parse(fs.readFileSync(path.join(root, 'package-lock.json'))); assert.equal(lock.version, pkg.version); assert.equal(lock.packages[''].version, pkg.version);
   for (const f of [n.installerIcon, n.uninstallerIcon, n.license, n.installerSidebar, b.win.icon, 'docs/FIRMA-DIGITAL.md', '.github/workflows/build.yml', 'src/renderer/index.html', 'assets/modules.json']) assert.ok(fs.existsSync(path.join(root, f)), 'falta ' + f);
   const bmp = fs.readFileSync(path.join(root, n.installerSidebar)); assert.equal(bmp.readInt32LE(18), 164); assert.equal(bmp.readInt32LE(22), 314);
   const ico = fs.readFileSync(path.join(root, b.win.icon)); assert.equal(ico.readUInt16LE(2), 1); assert.ok(ico.readUInt16LE(4) >= 4);
-  const wf = fs.readFileSync(path.join(root, '.github/workflows/build.yml'), 'utf8'); assert.match(wf, /CSC_LINK/); assert.match(wf, /SHA256/i);
+  const wf = fs.readFileSync(path.join(root, '.github/workflows/build.yml'), 'utf8'); assert.match(wf, /CSC_LINK/); assert.match(wf, /SHA256/i); assert.match(wf, /\.pkg\.tar\.zst/);
   assert.ok(b.files.includes('src/**'));
 });
 

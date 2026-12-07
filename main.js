@@ -1,6 +1,7 @@
 // Punto de entrada de Electron: ventana, ciclo de vida y plataforma. La lógica vive en src/main/.
 const { app, BrowserWindow, ipcMain, shell, dialog, safeStorage, screen, Tray, Menu } = require('electron');
 const path = require('path'), fs = require('fs'), os = require('os');
+const redact = require('./src/main/redact');
 const createApp = require('./src/main/app');
 
 function updateFeedConfig() {
@@ -85,14 +86,13 @@ function Client(...args) {
   return new MinecraftLauncherClient(...args);
 }
 
-let win = null, logsWin = null, splashWin = null, gameTray = null, xtl = null;
-let startupReady = false, startupSplashShownAt = 0, startupRevealScheduled = false, startupFallback = null;
+let win = null, logsWin = null, gameTray = null, xtl = null;
 app.setAppUserModelId('com.xtl.client');
 // Keep the existing Windows profile directory so accounts, instances and settings survive the rebrand.
 app.setPath('userData', path.join(app.getPath('appData'), 'XTL Client'));
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) app.quit();
-else app.on('second-instance', () => { if (!win && app.isReady()) createWindow({ showSplash: true }); else if (splashWin && !splashWin.isDestroyed() && !startupReady) splashWin.focus(); else if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } });
+else app.on('second-instance', () => { if (!win && app.isReady()) createWindow(); else if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } });
 
 const emit = (ch, d) => {
   if (logsWin && !logsWin.isDestroyed() && ['game:log-line', 'game:log-lines', 'log:line', 'play:step', 'play:running', 'play:error', 'play:closed'].includes(ch)) logsWin.webContents.send(ch, d);
@@ -113,57 +113,42 @@ const platform = {
 };
 // Errores no controlados: se guardan en un archivo y se muestran en un cuadro claro en vez del diálogo genérico de Electron.
 function fatal(title, err) {
-  const msg = (err && err.stack) || String(err);
+  const msg = redact((err && err.stack) || String(err)).slice(0, 12000);
   try { fs.appendFileSync(path.join(app.getPath('userData'), 'fatal.log'), new Date().toISOString() + ' ' + title + '\n' + msg + '\n\n'); } catch {}
   try { dialog.showErrorBox('Ruby Client: ' + title, msg.slice(0, 1500)); } catch {}
 }
-process.on('unhandledRejection', e => { try { fs.appendFileSync(path.join(app.getPath('userData'), 'fatal.log'), new Date().toISOString() + ' unhandledRejection ' + ((e && e.stack) || e) + '\n'); } catch {} });
+process.on('unhandledRejection', e => { try { fs.appendFileSync(path.join(app.getPath('userData'), 'fatal.log'), new Date().toISOString() + ' unhandledRejection ' + redact((e && e.stack) || e).slice(0, 12000) + '\n'); } catch {} });
 const readJson = f => JSON.parse(fs.readFileSync(path.join(__dirname, 'assets', f), 'utf8'));
 function boot() {
   xtl = createApp({ baseDir: app.getPath('userData'), platform, emit, Client, totalMem: os.totalmem,
     catalog: readJson('modules.json') });
   for (const ch of xtl.channels) ipcMain.handle(ch, (_, arg) => xtl.invoke(ch, arg));
 }
-function finishStartupSplash(force = false) {
-  startupReady = true;
-  if (!win || win.isDestroyed()) return;
-  if (!splashWin || splashWin.isDestroyed()) { win.show(); return; }
-  if (force) { win.show(); splashWin.close(); splashWin = null; startupRevealScheduled = true; return; }
-  if (!startupSplashShownAt || startupRevealScheduled) return;
-  startupRevealScheduled = true;
-  const delay = Math.max(900 - (Date.now() - startupSplashShownAt), 0);
-  setTimeout(() => {
-    if (win && !win.isDestroyed()) win.show();
-    if (splashWin && !splashWin.isDestroyed()) splashWin.close();
-    splashWin = null;
-  }, delay);
-}
-function createStartupSplash() {
-  startupReady = false; startupSplashShownAt = 0; startupRevealScheduled = false;
-  splashWin = new BrowserWindow({ width: 390, height: 450, frame: false, resizable: false, movable: false, center: true, show: false, skipTaskbar: true, backgroundColor: '#0b090b', title: 'Ruby Client', icon: path.join(__dirname, 'build', 'icon.png'), webPreferences: { contextIsolation: true, nodeIntegration: false, spellcheck: false } });
-  splashWin.once('ready-to-show', () => { if (!splashWin || splashWin.isDestroyed()) return; startupSplashShownAt = Date.now(); splashWin.show(); if (startupReady) finishStartupSplash(); });
-  splashWin.webContents.once('did-fail-load', () => finishStartupSplash(true));
-  splashWin.loadFile(path.join(__dirname, 'src', 'renderer', 'splash.html'));
-}
-function createWindow({ showSplash = false } = {}) {
-  if (showSplash) createStartupSplash();
+function createWindow() {
   const area = screen.getPrimaryDisplay().workArea;
   const width = Math.min(1440, Math.floor(area.width * 0.9)), height = Math.min(900, Math.floor(area.height * 0.9));
   win = new BrowserWindow({ width, height, minWidth: Math.min(760, area.width), minHeight: Math.min(520, area.height), resizable: true, maximizable: true, fullscreenable: true, center: true, show: false, backgroundColor: '#0b090b', autoHideMenuBar: true, title: 'Ruby Client', icon: path.join(__dirname, 'build', 'icon.png'),
     ...(process.platform === 'win32' ? { titleBarStyle: 'hidden', titleBarOverlay: { color: '#0b090b', symbolColor: '#a1949b', height: 40 } } : {}),
-    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, spellcheck: false } });
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false } });
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' })); win.webContents.on('will-navigate', e => e.preventDefault());
-  // En el primer inicio se presenta una ventana de marca independiente y se
-  // revela el launcher solo cuando su renderer terminó el arranque local.
-  win.webContents.once('did-finish-load', () => { if (!showSplash && win && !win.isDestroyed()) win.show(); });
-  win.loadFile(path.join(__dirname, 'src', 'renderer', 'index.html')); win.on('closed', () => { win = null; });
-  if (showSplash) startupFallback = setTimeout(() => finishStartupSplash(true), 10000);
+  const launcherWindow = win;
+  let revealFallback = null;
+  const reveal = () => {
+    if (revealFallback) clearTimeout(revealFallback);
+    revealFallback = null;
+    if (!launcherWindow.isDestroyed()) launcherWindow.show();
+  };
+  launcherWindow.once('ready-to-show', reveal);
+  launcherWindow.webContents.once('did-fail-load', reveal);
+  revealFallback = setTimeout(reveal, 10000);
+  revealFallback.unref?.();
+  launcherWindow.loadFile(path.join(__dirname, 'src', 'renderer', 'index.html'));
+  launcherWindow.on('closed', () => { if (revealFallback) clearTimeout(revealFallback); if (win === launcherWindow) win = null; });
 }
-ipcMain.on('app:startup-ready', event => { if (win && !win.isDestroyed() && event.sender === win.webContents) { clearTimeout(startupFallback); finishStartupSplash(); } });
 function createLogsWindow() {
   if (logsWin && !logsWin.isDestroyed()) { logsWin.show(); logsWin.focus(); logsWin.webContents.send('game:logs:refresh'); return; }
   logsWin = new BrowserWindow({ width: 980, height: 690, minWidth: 680, minHeight: 480, center: true, backgroundColor: '#090d14', autoHideMenuBar: true, title: 'Ruby Client · Registros de Minecraft', icon: path.join(__dirname, 'build', 'icon.png'),
-    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, spellcheck: false } });
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false } });
   logsWin.webContents.setWindowOpenHandler(() => ({ action: 'deny' })); logsWin.webContents.on('will-navigate', e => e.preventDefault());
   logsWin.loadFile(path.join(__dirname, 'src', 'renderer', 'game-logs.html')); logsWin.on('closed', () => { logsWin = null; });
 }
@@ -195,7 +180,7 @@ function minimizeLauncherToTray() {
 app.whenReady().then(() => {
   if (!gotLock) return;
   try { boot(); } catch (e) { fatal('No se pudo iniciar', e); app.quit(); return; }
-  createWindow({ showSplash: true });
+  createWindow();
   const g = xtl.services.game;
   ipcMain.removeHandler('play');
   ipcMain.handle('play', async (_, arg) => {
@@ -216,6 +201,6 @@ app.whenReady().then(() => {
     updateTimer.unref?.();
   }
 }).catch(e => { fatal('Error de arranque', e); app.quit(); });
-app.on('activate', () => { if (!win) createWindow({ showSplash: true }); });
+app.on('activate', () => { if (!win) createWindow(); });
 app.on('window-all-closed', () => { if (!(xtl && xtl.services.game.isPlaying())) app.quit(); });
 app.on('before-quit', () => { if (gameTray) { gameTray.destroy(); gameTray = null; } try { xtl && xtl.services.shutdown(); } catch {} });

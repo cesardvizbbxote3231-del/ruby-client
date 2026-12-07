@@ -79,7 +79,13 @@ module.exports = function makeMail({ paths, settings, emit = () => {}, fetchImpl
   }
   async function history() { if (!currentAdmin()) throw new Error('Inicia sesion en el panel administrativo primero.'); return request('/v1/admin/messages?limit=100', { token: currentAdmin() }); }
   async function deleteSent(id) { if (!currentAdmin()) throw new Error('Inicia sesion en el panel administrativo primero.'); return request('/v1/admin/messages/' + encodeURIComponent(String(id)), { method: 'DELETE', token: currentAdmin() }); }
-  function startPolling() { stopPolling(); timer = setInterval(() => { if (settings.get().mailApi) sync().then(r => emit('mail:updated', { unread: r.messages.filter(m => !m.readAt).length })).catch(() => {}); }, 5 * 60 * 1000); timer.unref?.(); }
+  function startPolling() {
+    stopPolling();
+    if (!settings.get().mailApi) return false;
+    timer = setInterval(() => { sync().then(r => emit('mail:updated', { unread: r.messages.filter(m => !m.readAt).length })).catch(() => {}); }, 5 * 60 * 1000);
+    timer.unref?.();
+    return true;
+  }
   function stopPolling() { if (timer) clearInterval(timer); timer = null; adminToken = null; adminExpires = 0; }
   return { list: () => list().map(publicMessage), sync, markRead, remove, adminLogin, adminLogout, send, history, deleteSent, status: () => ({ configured: !!settings.get().mailApi, syncedAt: cache.syncedAt, unread: cache.messages.filter(m => !m.readAt).length, adminAuthenticated: !!currentAdmin() }), startPolling, stopPolling };
 };

@@ -1906,3 +1906,8 @@ input:focus-visible,select:focus-visible,button:focus-visible{outline-color:#ff7
 #explore .catalog-results-summary{min-height:32px}
 @media(max-width:760px){#explore .discover-target{grid-template-columns:38px minmax(0,1fr);gap:10px}#explore .discover-target-icon{width:36px;height:36px}#explore .discover-target select,#explore .discover-target>.btn{grid-column:2}#explore .discover-quick-search{flex-wrap:wrap}#explore .catalog-layout{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:reduce){#explore .discover-target,#explore .discover-quick-search button,#explore .catalog-row,#explore .catalog-install{animation:none!important;transition:none!important;transform:none!important}}
+
+/* Keep the version grid lightweight: decode small local previews only as cards approach the viewport. */
+#versions .version-art-image{position:absolute;inset:0;z-index:0;display:block;width:100%;height:100%;object-fit:cover;object-position:center 54%;pointer-events:none}
+#versions .version-card .version-art.has-art:after{z-index:1}
+#versions .version-card .version-art.has-art b,#versions .version-card .version-art.has-art small,#versions .version-card .version-art.has-art .version-art-mark{z-index:2}

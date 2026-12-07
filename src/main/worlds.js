@@ -3,7 +3,14 @@ const path = require('path');
 const os = require('os');
 const crypto = require('crypto');
 const { execFile, execFileSync } = require('child_process');
-const archiver = require('archiver');
+let zipArchiveClassPromise;
+function getZipArchiveClass() {
+  if (!zipArchiveClassPromise) zipArchiveClassPromise = import('archiver').then(module => module.ZipArchive).catch(error => {
+    zipArchiveClassPromise = null;
+    throw error;
+  });
+  return zipArchiveClassPromise;
+}
 
 function makeWorlds({ paths, log }) {
   const locks = new Map();
@@ -233,15 +240,16 @@ function makeWorlds({ paths, log }) {
     return path.join(home, 'backups', 'ruby-client');
   }
   function hasWorlds(folder) { return entries(folder).some(entry => entry.isDirectory() && !entry.isSymbolicLink()); }
-  function makeBackup(folder, profile, onProgress = () => {}) {
-    if (!hasWorlds(folder)) return Promise.resolve(null);
+  async function makeBackup(folder, profile, onProgress = () => {}) {
+    if (!hasWorlds(folder)) return null;
+    const ZipArchive = await getZipArchiveClass();
     const targetDir = backupDir(profile); mkdirSafe(path.dirname(targetDir)); mkdirSafe(targetDir);
     const base = timestamp(), target = path.join(targetDir, base + '.zip');
     let unique = target, suffix = 2;
     while (fs.existsSync(unique)) unique = path.join(targetDir, `${base}_${String(suffix++).padStart(2, '0')}.zip`);
     return new Promise((resolve, reject) => {
       const output = fs.createWriteStream(unique, { flags: 'wx', mode: 0o600 });
-      const archive = archiver('zip', { zlib: { level: 4 } });
+      const archive = new ZipArchive({ zlib: { level: 4 } });
       let settled = false;
       const fail = error => {
         if (settled) return; settled = true;
@@ -263,6 +271,7 @@ function makeWorlds({ paths, log }) {
         } catch (error) { reject(error); }
       });
       output.on('error', fail); archive.on('error', fail);
+      archive.on('warning', fail);
       let lastProgressAt = 0;
       archive.on('progress', progress => {
         const now = Date.now();

@@ -1,6 +1,6 @@
 /* Portada de Inicio: se actualiza de forma incremental sin reconstruir la vista al llegar el ping. */
 (() => {
-  const { S, call, views } = X;
+  const { S, call, views, acts } = X;
   const fallback = [
     { id: 'featured-hypixel', name: 'Hypixel', address: 'mc.hypixel.net', category: 'Minijuegos', description: 'Bed Wars, SkyBlock, SkyWars y más.', banner: 'hypixel' },
     { id: 'featured-sarexsafio-1', name: 'Sarexsafio 1', address: 'ads2.infection.fun', category: 'Comunidad', description: 'Servidor de Minecraft Sarexsafio 1.', banner: 'sarexsafio-1' },
@@ -71,9 +71,10 @@
 
   views.home = () => {
     const account = X.activeAcc(), profile = X.curProfile(), errorText = String(S.play.error || '');
+    const booted = S.booted === true;
     const canProbe = !!(profile && profile.loader !== 'vanilla' &&
       (S.play.diagnosis && S.play.diagnosis.safeVanillaProbe || /0xC0000005|3221225477/i.test(errorText)));
-    const version = profile ? 'Minecraft ' + esc(profile.mc) : 'Elige una instancia';
+    const version = profile ? 'Minecraft ' + esc(profile.mc) : booted ? 'Elige una instancia' : 'Cargando tus instancias…';
     const loader = profile ? (profile.loader === 'vanilla' ? 'Vanilla' : esc(profile.loader)) : 'Instancia';
     const ram = profile ? mb(profile.ram || S.settings.ramMb || 4096) : mb(S.settings.ramMb || 4096);
     const errorSummary = S.play.diagnosis?.summary || errorText.split(/\r?\n/).map(line => line.trim()).find(Boolean) || 'Revisa el registro de esta sesión.';
@@ -93,11 +94,11 @@
             '</button><div class="home-profile-options" id="home-profile-options" role="listbox" aria-label="Instancias disponibles" hidden>' +
               (S.profiles.map(p => '<button role="option" aria-selected="' + (p.id === profile?.id ? 'true' : 'false') + '" class="home-profile-option ' + (p.id === profile?.id ? 'selected' : '') + '" data-act="homeProfilePick" data-id="' + esc(p.id) + '"><span><b>' + esc(p.name) + '</b><small>Minecraft ' + esc(p.mc) + ' · ' + esc(p.loader === 'vanilla' ? 'Vanilla' : p.loader) + '</small></span><i>' + (p.id === profile?.id ? '✓' : '') + '</i></button>').join('') || '<div class="home-profile-empty">No hay instancias todavía.</div>') +
             '</div></div></div>' +
-          '<div class="home-start-progress"><div class="play-progress"><div id="bar"></div></div><div class="steps" id="steps"></div><span id="playlabel" class="tag"><i class="home-ready-dot"></i>' + esc(S.play.label || 'Listo para jugar.') + '</span></div>' +
+          '<div class="home-start-progress"><div class="play-progress"><div id="bar"></div></div><div class="steps" id="steps"></div><span id="playlabel" class="tag"><i class="home-ready-dot"></i>' + esc(S.play.label || (booted ? 'Listo para jugar.' : 'Preparando Ruby Client…')) + '</span></div>' +
         '</div>' +
         '<div class="home-launch-panel"><button class="home-account-pill btn g" data-act="nav" data-v="accounts" aria-label="Cambiar cuenta">' +
-          (account ? X.avatar(account, 'home-account-avatar') + '<span><b>' + esc(account.name) + '</b><small>' + (account.type === 'offline' ? 'Offline · Local' : 'Premium') + '</small></span>' : '<span class="home-account-empty">＋</span><span><b>Elegir jugador</b><small>Conecta una cuenta</small></span>') +
-        '</button><div class="home-launch-actions"><div class="home-play-split"><button class="btn xl" id="playbtn" data-act="play">JUGAR</button><button class="btn xl home-play-menu" data-act="nav" data-v="profiles" aria-label="Opciones de inicio" title="Perfiles">⌄</button></div>' +
+            (account ? X.avatar(account, 'home-account-avatar') + '<span><b>' + esc(account.name) + '</b><small>' + (account.type === 'offline' ? 'Offline · Local' : 'Premium') + '</small></span>' : '<span class="home-account-empty">＋</span><span><b>' + (booted ? 'Elegir jugador' : 'Cargando cuenta…') + '</b><small>' + (booted ? 'Conecta una cuenta' : 'Preparando Ruby Client') + '</small></span>') +
+        '</button><div class="home-launch-actions"><div class="home-play-split"><button class="btn xl" id="playbtn" data-act="play" ' + (booted ? '' : 'disabled') + '>' + (booted ? 'JUGAR' : 'CARGANDO…') + '</button><button class="btn xl home-play-menu" data-act="nav" data-v="profiles" aria-label="Opciones de inicio" title="Perfiles">⌄</button></div>' +
           '<div class="home-quick-actions"><button class="btn g home-profile-action" data-act="nav" data-v="profiles">Perfiles</button><button class="btn g home-icon-action" data-act="newProfile" aria-label="Crear instancia" title="Crear instancia">＋</button><button class="btn g home-icon-action" data-act="clientSettings" aria-label="Ajustes" title="Ajustes">' + ic('settings', 18) + '</button></div>' +
         '</div><div class="home-launch-caption"><button class="home-mods-link" data-act="nav" data-v="modules" aria-label="Gestionar mods">' + Number(profile?.mods || 0) + ' mods</button><span aria-hidden="true">·</span><span>' + ram + ' RAM</span></div></div>' +
       '</div></section>' +

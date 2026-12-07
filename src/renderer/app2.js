@@ -466,8 +466,7 @@
     // Let account skins finish after startup and repaint Home instead of
     // getting stranded on its loading placeholder.
     S.booted = true;
-    api.startupReady?.();
-    X.go('home');
+    X.render();
     call('play:state').then(playing => { if (playing) { S.play.phase = 'running'; X.render(); } }).catch(() => {});
     if (startupErrors.length) toast('Ruby abrió, pero algunos datos locales no pudieron cargarse. Puedes volver a intentarlo desde la sección correspondiente.', 'warn', 7000);
   })();

@@ -15,7 +15,7 @@
     document.getElementById('logs-file').textContent = file || 'Esperando la ruta del registro';
     if (follow && bottom) box.scrollTop = box.scrollHeight;
   };
-  const queueRender = () => { if (renderTimer) return; renderTimer = setTimeout(() => { renderTimer = 0; render(); }, 140); };
+  const queueRender = () => { if (document.hidden || renderTimer) return; renderTimer = setTimeout(() => { renderTimer = 0; if (!document.hidden) render(); }, 140); };
   let refreshId = 0;
   const refresh = async () => {
     const id = ++refreshId;
@@ -40,12 +40,11 @@
   api.on('game:log-line', line => { if (source !== 'game') return; lines.push(redact(line)); if (lines.length > 2500) lines.splice(0, lines.length - 2500); queueRender(); });
   api.on('game:log-lines', batch => { if (source !== 'game' || !Array.isArray(batch)) return; for (const line of batch) lines.push(redact(line)); if (lines.length > 2500) lines.splice(0, lines.length - 2500); queueRender(); });
   api.on('play:step', d => { setStatus(d.label || 'Iniciando'); document.getElementById('logs-subtitle').textContent = 'Preparación de instancia en curso'; });
-  api.on('play:running', () => { setStatus('En ejecución'); document.getElementById('logs-subtitle').textContent = 'Esta ventana sigue los mensajes de la sesión actual.'; });
+  api.on('play:running', () => { setStatus('En ejecución'); document.getElementById('logs-subtitle').textContent = 'Esta ventana sigue los mensajes de la sesión actual.'; refresh(); });
   api.on('play:error', d => { setStatus('Error al iniciar', true); document.getElementById('logs-subtitle').textContent = d.message || 'Revisa las últimas líneas del registro.'; refresh(); });
   api.on('play:closed', d => { setStatus(d.crashed ? 'Cierre inesperado' : 'Sesión finalizada', !!d.crashed); document.getElementById('logs-subtitle').textContent = d.crashed ? 'Minecraft se cerró con error. La traza queda guardada en este archivo.' : 'La sesión terminó correctamente.'; refresh(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { render(); refresh(); } }, { passive: true });
   api.on('log:line', l => { if (source === 'launcher') { lines.push(redact(l)); if (lines.length > 2500) lines.splice(0, lines.length - 2500); queueRender(); } });
   document.getElementById('logs-search')?.addEventListener('input', e => { query = e.target.value; render(); });
   refresh();
-  const poll = setInterval(() => { if (!document.hidden) refresh(); }, 1800);
-  window.addEventListener('beforeunload', () => clearInterval(poll), { once: true });
 })();

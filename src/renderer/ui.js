@@ -62,4 +62,8 @@
     if (mod && /^[1-9]$/.test(e.key)) { const target = X.HOTKEYS[+e.key - 1]; if (target) { X.go(target); e.preventDefault(); return; } }
     if (e.key === '/' && !typing && !mod) { const i = $('main>section:not([hidden]) input[type=search]'); if (i) { i.focus(); e.preventDefault(); } }
   });
+
+  // Show the first usable Home frame before local account/profile reads finish.
+  X._shownView = null;
+  X.go('home');
 })();
