@@ -508,13 +508,13 @@ test('instalador: configuración, iconos y documentos de firma presentes', () =>
   assert.equal(b.productName, 'Ruby Client'); assert.equal(n.oneClick, false); assert.equal(n.allowToChangeInstallationDirectory, true); assert.ok(n.createDesktopShortcut && n.createStartMenuShortcut); assert.equal(n.deleteAppDataOnUninstall, false);
   assert.ok(pkg.version && pkg.author && pkg.description && b.copyright, 'versión, editor, descripción y copyright');
   assert.deepEqual(b.linux.target, ['AppImage', 'pacman'], 'Linux publica formato universal y paquete nativo para Arch');
-  assert.equal(b.pacman.packageName, 'ruby-client'); assert.equal(b.pacman.artifactName, 'Ruby-Client-${version}-${arch}.pkg.tar.zst'); assert.equal(b.pacman.compression, 'zst');
+  assert.equal(b.pacman.packageName, 'ruby-client'); assert.equal(b.pacman.artifactName, 'Ruby-Client-${version}-${arch}.pacman'); assert.equal(b.pacman.compression, 'zstd');
   assert.equal(pkg.author.email, '310788887+cesardvizbbxote3231-del@users.noreply.github.com');
   const lock = JSON.parse(fs.readFileSync(path.join(root, 'package-lock.json'))); assert.equal(lock.version, pkg.version); assert.equal(lock.packages[''].version, pkg.version);
   for (const f of [n.installerIcon, n.uninstallerIcon, n.license, n.installerSidebar, b.win.icon, 'docs/FIRMA-DIGITAL.md', '.github/workflows/build.yml', 'src/renderer/index.html', 'assets/modules.json']) assert.ok(fs.existsSync(path.join(root, f)), 'falta ' + f);
   const bmp = fs.readFileSync(path.join(root, n.installerSidebar)); assert.equal(bmp.readInt32LE(18), 164); assert.equal(bmp.readInt32LE(22), 314);
   const ico = fs.readFileSync(path.join(root, b.win.icon)); assert.equal(ico.readUInt16LE(2), 1); assert.ok(ico.readUInt16LE(4) >= 4);
-  const wf = fs.readFileSync(path.join(root, '.github/workflows/build.yml'), 'utf8'); assert.match(wf, /CSC_LINK/); assert.match(wf, /SHA256/i); assert.match(wf, /\.pkg\.tar\.zst/);
+  const wf = fs.readFileSync(path.join(root, '.github/workflows/build.yml'), 'utf8'); assert.match(wf, /CSC_LINK/); assert.match(wf, /SHA256/i); assert.match(wf, /\.pacman/);
   assert.ok(b.files.includes('src/**'));
 });
 

@@ -94,8 +94,8 @@
     },
     "pacman": {
       "packageName": "ruby-client",
-      "artifactName": "Ruby-Client-${version}-${arch}.pkg.tar.zst",
-      "compression": "zst"
+      "artifactName": "Ruby-Client-${version}-${arch}.pacman",
+      "compression": "zstd"
     },
     "nsis": {
       "oneClick": false,

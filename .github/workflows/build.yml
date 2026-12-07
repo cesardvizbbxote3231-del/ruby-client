@@ -95,7 +95,7 @@ jobs:
         run: |
           cd dist
           shopt -s nullglob
-          for f in *.exe *.dmg *.AppImage *.pkg.tar.zst; do
+          for f in *.exe *.dmg *.AppImage *.pacman; do
             (sha256sum "$f" 2>/dev/null || shasum -a 256 "$f") >> SHA256SUMS.txt
           done
           cat SHA256SUMS.txt
@@ -106,7 +106,7 @@ jobs:
             ${{ env.PROJ }}/dist/*.exe
             ${{ env.PROJ }}/dist/*.dmg
             ${{ env.PROJ }}/dist/*.AppImage
-            ${{ env.PROJ }}/dist/*.pkg.tar.zst
+            ${{ env.PROJ }}/dist/*.pacman
             ${{ env.PROJ }}/dist/SHA256SUMS.txt
 
   publish-windows-release:
@@ -205,4 +205,4 @@ jobs:
           version="${GITHUB_REF_NAME#v}"
           gh release edit "$GITHUB_REF_NAME" --draft=false --latest \
             --title "Ruby Client $version" \
-            --notes "Instaladores de Ruby Client $version para Windows y Linux. En CachyOS/Arch instala el paquete .pkg.tar.zst con pacman -U; para otras distribuciones usa la AppImage."
+            --notes "Instaladores de Ruby Client $version para Windows y Linux. En CachyOS/Arch instala el paquete .pacman con pacman -U; para otras distribuciones usa la AppImage."
