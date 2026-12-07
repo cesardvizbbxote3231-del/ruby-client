@@ -514,7 +514,7 @@ test('instalador: configuración, iconos y documentos de firma presentes', () =>
   for (const f of [n.installerIcon, n.uninstallerIcon, n.license, n.installerSidebar, b.win.icon, 'docs/FIRMA-DIGITAL.md', '.github/workflows/build.yml', 'src/renderer/index.html', 'assets/modules.json']) assert.ok(fs.existsSync(path.join(root, f)), 'falta ' + f);
   const bmp = fs.readFileSync(path.join(root, n.installerSidebar)); assert.equal(bmp.readInt32LE(18), 164); assert.equal(bmp.readInt32LE(22), 314);
   const ico = fs.readFileSync(path.join(root, b.win.icon)); assert.equal(ico.readUInt16LE(2), 1); assert.ok(ico.readUInt16LE(4) >= 4);
-  const wf = fs.readFileSync(path.join(root, '.github/workflows/build.yml'), 'utf8'); assert.match(wf, /CSC_LINK/); assert.match(wf, /SHA256/i); assert.match(wf, /\.pacman/);
+  const wf = fs.readFileSync(path.join(root, '.github/workflows/build.yml'), 'utf8'); assert.match(wf, /CSC_LINK/); assert.match(wf, /SHA256/i); assert.match(wf, /\.pacman/); assert.match(wf, /libarchive-tools/);
   assert.ok(b.files.includes('src/**'));
 });
 

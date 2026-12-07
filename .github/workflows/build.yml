@@ -50,6 +50,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+      - name: Instalar bsdtar para el paquete Pacman
+        if: matrix.os == 'ubuntu-latest'
+        run: sudo apt-get update && sudo apt-get install -y libarchive-tools
       - name: Localizar el proyecto y comprobar que está completo
         shell: bash
         run: |
@@ -166,6 +169,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+      - name: Instalar bsdtar para el paquete Pacman
+        run: sudo apt-get update && sudo apt-get install -y libarchive-tools
       - name: Localizar el proyecto
         shell: bash
         run: |
