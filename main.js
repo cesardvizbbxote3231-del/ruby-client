@@ -1,5 +1,5 @@
 // Punto de entrada de Electron: ventana, ciclo de vida y plataforma. La lógica vive en src/main/.
-const { app, BrowserWindow, ipcMain, shell, dialog, safeStorage, screen, Tray, Menu } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, dialog, safeStorage, screen, Tray, Menu, nativeImage } = require('electron');
 const path = require('path'), fs = require('fs'), os = require('os');
 const redact = require('./src/main/redact');
 const createApp = require('./src/main/app');
@@ -160,8 +160,8 @@ function restoreLauncher() {
 }
 function minimizeLauncherToTray() {
   if (!gameTray) {
-    const icon = path.join(__dirname, 'build', 'icon.ico');
-    gameTray = new Tray(icon);
+    const icon = path.join(__dirname, 'build', process.platform === 'win32' ? 'icon.ico' : 'icon.png');
+    const trayIcon = nativeImage.createFromPath(icon); if (trayIcon.isEmpty()) { console.warn('[tray] No se pudo cargar el icono:', icon); return; } gameTray = new Tray(trayIcon);
     gameTray.setToolTip('Ruby Client · Minecraft está en ejecución');
     gameTray.setContextMenu(Menu.buildFromTemplate([
       { label: 'Abrir Ruby Client', click: restoreLauncher },
