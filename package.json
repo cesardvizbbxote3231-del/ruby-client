@@ -86,11 +86,12 @@
     },
     "linux": {
       "target": [
-        "AppImage",
-        "pacman"
+        "pacman",
+        "AppImage"
       ],
       "category": "Game",
-      "icon": "build/icon.png"
+      "icon": "build/icon.png",
+      "artifactName": "Ruby-Client-${version}-${arch}.${ext}"
     },
     "pacman": {
       "packageName": "ruby-client",

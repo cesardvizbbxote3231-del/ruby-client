@@ -150,17 +150,22 @@ jobs:
             "CSC_LINK=$env:SIGNING_CERT" >> $env:GITHUB_ENV
             "CSC_KEY_PASSWORD=$env:SIGNING_PASSWORD" >> $env:GITHUB_ENV
           }
-      - name: Crear instalador de Windows y subirlo a una release borrador
+      - name: Crear instalador de Windows
         working-directory: ${{ env.PROJ }}
-        run: npx electron-builder --config build/electron-builder.release.cjs --win --publish always
+        run: npx electron-builder --config build/electron-builder.release.cjs --win --publish never
         env:
-          GH_TOKEN: ${{ github.token }}
-          RUBY_RELEASE_TYPE: draft
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Ruby-Client-windows-release
+          path: |
+            ${{ env.PROJ }}/dist/*.exe
+            ${{ env.PROJ }}/dist/*.blockmap
+            ${{ env.PROJ }}/dist/latest.yml
 
   publish-linux-release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: publish-windows-release
+    needs: tests
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -186,28 +191,54 @@ jobs:
       - name: Instalar dependencias
         working-directory: ${{ env.PROJ }}
         run: npm ci --no-audit --no-fund
-      - name: Crear AppImage y paquete Pacman de Linux y subirlos a la release borrador
+      - name: Crear AppImage y paquete Pacman de Linux
         working-directory: ${{ env.PROJ }}
-        run: npx electron-builder --config build/electron-builder.release.cjs --linux --publish always
+        run: npx electron-builder --config build/electron-builder.release.cjs --linux --publish never
         env:
-          GH_TOKEN: ${{ github.token }}
-          RUBY_RELEASE_TYPE: draft
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Ruby-Client-linux-release
+          path: |
+            ${{ env.PROJ }}/dist/*.AppImage
+            ${{ env.PROJ }}/dist/*.pacman
+            ${{ env.PROJ }}/dist/latest-linux.yml
 
   publish-release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: publish-linux-release
+    needs: [publish-windows-release, publish-linux-release]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: Ruby-Client-windows-release
+          path: release-assets/windows
+      - uses: actions/download-artifact@v4
+        with:
+          name: Ruby-Client-linux-release
+          path: release-assets/linux
+      - name: Verificar instaladores y generar checksums
+        shell: bash
+        run: |
+          compgen -G 'release-assets/windows/*.exe' >/dev/null || { echo '::error::Falta el instalador de Windows'; exit 1; }
+          compgen -G 'release-assets/windows/latest.yml' >/dev/null || { echo '::error::Falta latest.yml de Windows'; exit 1; }
+          compgen -G 'release-assets/linux/*.AppImage' >/dev/null || { echo '::error::Falta el AppImage'; exit 1; }
+          compgen -G 'release-assets/linux/*.pacman' >/dev/null || { echo '::error::Falta el paquete Pacman'; exit 1; }
+          compgen -G 'release-assets/linux/latest-linux.yml' >/dev/null || { echo '::error::Falta latest-linux.yml'; exit 1; }
+          find release-assets -type f ! -name SHA256SUMS.txt -print0 | sort -z | xargs -0 sha256sum > release-assets/SHA256SUMS.txt
       - name: Hacer pública la Release con Windows y Linux
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           version="${GITHUB_REF_NAME#v}"
-          gh release edit "$GITHUB_REF_NAME" --draft=false --latest \
-            --title "Ruby Client $version" \
-            --notes "Instaladores de Ruby Client $version para Windows y Linux. En CachyOS/Arch instala el paquete .pacman con pacman -U; para otras distribuciones usa la AppImage."
+          mapfile -d '' files < <(find release-assets -type f -print0 | sort -z)
+          notes="Instaladores de Ruby Client $version para Windows y Linux. En CachyOS/Arch instala Ruby-Client-*.pacman con pacman -U; en otras distribuciones usa Ruby-Client-*.AppImage."
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "${files[@]}" --clobber
+            gh release edit "$GITHUB_REF_NAME" --draft=false --latest --title "Ruby Client $version" --notes "$notes"
+          else
+            gh release create "$GITHUB_REF_NAME" "${files[@]}" --verify-tag --title "Ruby Client $version" --notes "$notes"
+          fi
