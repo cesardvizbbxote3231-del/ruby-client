@@ -236,9 +236,9 @@ jobs:
           version="${GITHUB_REF_NAME#v}"
           mapfile -d '' files < <(find release-assets -type f -print0 | sort -z)
           notes="Instaladores de Ruby Client $version para Windows y Linux. En CachyOS/Arch instala Ruby-Client-*.pacman con pacman -U; en otras distribuciones usa Ruby-Client-*.AppImage."
-          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" "${files[@]}" --clobber
-            gh release edit "$GITHUB_REF_NAME" --draft=false --latest --title "Ruby Client $version" --notes "$notes"
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "${files[@]}" --repo "$GITHUB_REPOSITORY" --clobber
+            gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false --latest --title "Ruby Client $version" --notes "$notes"
           else
-            gh release create "$GITHUB_REF_NAME" "${files[@]}" --verify-tag --title "Ruby Client $version" --notes "$notes"
+            gh release create "$GITHUB_REF_NAME" "${files[@]}" --repo "$GITHUB_REPOSITORY" --verify-tag --title "Ruby Client $version" --notes "$notes"
           fi
