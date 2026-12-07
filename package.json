@@ -3,7 +3,11 @@
   "productName": "Ruby Client",
   "version": "1.0.70",
   "description": "Ruby Client - Launcher de Minecraft Java con cuentas locales, perfiles, mods y modpacks",
-  "author": "Ruby Client",
+  "author": {
+    "name": "Ruby Client",
+    "email": "310788887+cesardvizbbxote3231-del@users.noreply.github.com",
+    "url": "https://github.com/cesardvizbbxote3231-del/ruby-client"
+  },
   "license": "UNLICENSED",
   "engines": {
     "node": ">=22.12.0"
@@ -90,7 +94,8 @@
     },
     "pacman": {
       "packageName": "ruby-client",
-      "artifactName": "Ruby-Client-${version}-${arch}.${ext}"
+      "artifactName": "Ruby-Client-${version}-${arch}.pkg.tar.zst",
+      "compression": "zst"
     },
     "nsis": {
       "oneClick": false,
